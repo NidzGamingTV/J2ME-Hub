@@ -34,6 +34,7 @@ import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
+import com.trg.j2mehub.runtime.SessionLeaseToken;
 import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
 import com.trg.j2mehub.ui.tabs.AccountTabStrip;
 import com.trg.j2mehub.ui.tabs.GameTab;
@@ -299,6 +300,19 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
+        boolean assignedProcessAlive = assignedLane != null
+                && sessionProcessManager.isProcessAlive(assignedLane);
+        if (SessionLeaseToken.shouldWaitForClosingWorker(
+                assignedLane == null ? 0L : profile.id,
+                profile.id,
+                assignedProcessAlive,
+                sessionRecoveryStore.shouldRecover(profile.id))) {
+            Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         sessionRecoveryStore.markRunning(profile.id);
         SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
         if (!readySessionSurfaces.contains(profile.id)
