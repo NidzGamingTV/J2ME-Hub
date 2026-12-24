@@ -4,6 +4,8 @@
 
 Trial 1.2.1 keeps the Trial 1.2.0 single-Hub-Activity/task architecture and the two isolated J2ME worker processes. It does not increase the simultaneous-session limit.
 
+Trial 1.2.1 uses a separate debug application ID (`.trial121`) because GitHub-hosted debug builds do not share a guaranteed signing certificate. This protects the installed Trial 1.2.0 baseline from an incompatible update attempt. The old app and its internal profiles/JARs remain untouched; create or import the test profiles/JARs separately in Trial 1.2.1.
+
 ## Changes under test
 
 - Each profile receives a canonical `files/sessions/profile_<id>` storage root.
@@ -33,7 +35,7 @@ These tests require a device running Android 11 or newer. Mark each item only af
 | Create RMS/save data in profile A | Profile B cannot see or overwrite it | NOT RUN |
 | Close profile A's tab | A's saved profile/JAR/data remain; A is no longer auto-restored | NOT RUN |
 | Reopen profile A | Its existing game install and persistent data are reused | NOT RUN |
-| Force-stop the app, then reopen Hub | Intended live tabs are recovered where their profile/JAR still exists | NOT RUN |
+| Force-stop Trial 1.2.1, then reopen it | Intended live tabs are recovered where their profile/JAR still exists | NOT RUN |
 | Kill one worker while Hub remains available, then resume | The lost worker is relaunched into its own isolated lane | NOT RUN |
 | Remove a profile that was previously live | Its recovery marker is removed; remaining profile still works | NOT RUN |
 | Inspect Android Recent Apps after recovery | Exactly one J2ME Hub task is shown | NOT RUN |
