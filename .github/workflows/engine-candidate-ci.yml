@@ -1,0 +1,77 @@
+name: J2ME Engine Candidate CI
+
+on:
+  push:
+    branches: ["feature/trial-1.1-two-lane-runtime"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-engine-candidate:
+    name: Build pinned J2ME Loader engine baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout J2ME Hub and pinned engine submodule
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Verify pinned upstream revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C engine/J2ME-Loader rev-parse HEAD)"
+          expected="4c6da8438d9226973820b3de902f35efc225d952"
+          echo "J2ME Loader candidate revision: $actual"
+          test "$actual" = "$expected"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install engine Android SDK packages
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865"
+
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build upstream open variant as an isolated baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash engine/J2ME-Loader/gradlew \
+            --project-dir engine/J2ME-Loader \
+            --no-daemon \
+            :app:testOpenDebugUnitTest \
+            :app:assembleOpenDebug
+
+      - name: Upload upstream engine baseline APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: J2ME-Loader-engine-baseline-open-debug
+          path: engine/J2ME-Loader/app/build/outputs/apk/open/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload engine build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: J2ME-Loader-engine-baseline-diagnostics
+          path: |
+            engine/J2ME-Loader/app/build/reports/**
+            engine/J2ME-Loader/dexlib/build/reports/**
+          if-no-files-found: ignore
+          retention-days: 30
