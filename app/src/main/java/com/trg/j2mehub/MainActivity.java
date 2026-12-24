@@ -231,7 +231,7 @@ public final class MainActivity extends Activity {
         }
 
         final SessionLanePool.Lane previousLane = sessionProcessManager.findLane(profile.id);
-        final boolean alreadyReserved = previousLane != null;
+        final boolean alreadyRunning = previousLane != null && sessionProcessManager.isProcessAlive(previousLane);
         final SessionLanePool.Lane lane;
         try {
             lane = sessionProcessManager.acquire(profile.id);
@@ -256,7 +256,7 @@ public final class MainActivity extends Activity {
                 mainHandler.post(() -> {
                     try {
                         if (isFinishing() || isDestroyed()) {
-                            if (!alreadyReserved) sessionProcessManager.release(lane, profile.id);
+                            if (!alreadyRunning) sessionProcessManager.release(lane, profile.id);
                             return;
                         }
 
@@ -275,7 +275,7 @@ public final class MainActivity extends Activity {
                         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
                         startActivity(intent);
                     } catch (Exception error) {
-                        if (!alreadyReserved && !sessionProcessManager.isProcessAlive(lane)) {
+                        if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
                             sessionProcessManager.release(lane, profile.id);
                         }
                         Toast.makeText(MainActivity.this,
@@ -286,7 +286,7 @@ public final class MainActivity extends Activity {
                     }
                 });
             } catch (Exception error) {
-                if (!alreadyReserved && !sessionProcessManager.isProcessAlive(lane)) {
+                if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
                     sessionProcessManager.release(lane, profile.id);
                 }
                 mainHandler.post(() -> {
