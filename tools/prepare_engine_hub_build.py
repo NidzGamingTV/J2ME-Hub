@@ -133,7 +133,7 @@ def patch_manifest() -> None:
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
             launchMode="standard",
-            label="@string/session_one_label" if lane == "One" else "@string/session_two_label",
+            label="J2ME Hub",
             theme="@style/AppTheme.SessionHost",
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
             process=process,
