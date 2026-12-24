@@ -59,6 +59,9 @@ public final class SessionTwoActivity extends MicroActivity {
         }
         notifyHubSessionExited();
         super.onDestroy();
+        // A worker process hosts exactly one profile. Kill it after the MIDlet
+        // is destroyed so J2ME Loader static state cannot leak into a later tab.
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     private void notifyHubSessionExited() {
