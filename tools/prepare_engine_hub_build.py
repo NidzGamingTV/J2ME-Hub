@@ -67,6 +67,12 @@ def patch_gradle() -> None:
     )
     text = replace_once(
         text,
+        "    defaultConfig {",
+        '    lint {\\n        abortOnError = false\\n    }\\n\\n    defaultConfig {',
+        "separate upstream lint debt from Hub-owned source gate",
+    )
+    text = replace_once(
+        text,
         '            applicationIdSuffix = ".debug"',
         '            applicationIdSuffix = ".trial11"',
         "side-by-side debug application ID",
