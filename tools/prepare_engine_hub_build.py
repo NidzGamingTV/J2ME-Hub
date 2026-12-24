@@ -68,7 +68,11 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         "    defaultConfig {",
-        '    lint {\\n        abortOnError = false\\n    }\\n\\n    defaultConfig {',
+        """    lint {
+        abortOnError = false
+    }
+
+    defaultConfig {""",
         "separate upstream lint debt from Hub-owned source gate",
     )
     text = replace_once(
