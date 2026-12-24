@@ -1,8 +1,6 @@
 name: J2ME Engine Candidate CI
 
 on:
-  push:
-    branches: ["feature/trial-1.1-two-lane-runtime"]
   pull_request:
   workflow_dispatch:
 
@@ -38,10 +36,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install engine Android SDK packages
+      - name: Install available engine Android SDK packages
         shell: bash
         run: |
-          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865"
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+
+      - name: Align candidate compile SDK with runner platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          catalog="engine/J2ME-Loader/gradle/libs.versions.toml"
+          grep -q '^compileSdk = "37"$' "$catalog"
+          sed -i 's/^compileSdk = "37"$/compileSdk = "36"/' "$catalog"
+          grep -q '^compileSdk = "36"$' "$catalog"
 
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
