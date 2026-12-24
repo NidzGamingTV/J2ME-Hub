@@ -64,11 +64,6 @@ public final class HubEngineInstaller {
 
             boolean newlyInstalled = status == AppInstaller.STATUS_NEW ||
                     status == AppInstaller.STATUS_NEWEST;
-            AppItem item = installer.getExistsApp();
-            if (item == null || item.getPathExt() == null) {
-                throw new IOException("J2ME engine did not return the installed game path.");
-            }
-
             File installedHashFile = new File(sessionRoot, ".j2mehub-installed-jar.sha256");
             String requestedHash = sha256(jarFile);
             boolean contentChanged = !requestedHash.equals(readText(installedHashFile));
@@ -83,10 +78,23 @@ public final class HubEngineInstaller {
             }
 
             if (mustInstall) {
-                Single.<Integer>create(installer::install)
+                int installStatus = Single.<Integer>create(installer::install)
                         .subscribeOn(Schedulers.io())
                         .blockingGet();
+                if (installStatus != AppInstaller.STATUS_SUCCESS) {
+                    throw new IOException("J2ME conversion did not complete. Installer status: " + installStatus);
+                }
+            }
 
+            // For a brand-new JAR, getExistsApp() is intentionally null until
+            // AppInstaller.install() creates the AppItem. Resolve it only after
+            // installation has completed.
+            AppItem item = installer.getExistsApp();
+            if (item == null || item.getPathExt() == null) {
+                throw new IOException("J2ME installation completed without an app catalogue entry.");
+            }
+
+            if (mustInstall) {
                 // AppInstaller queues its Room insert asynchronously. Wait for the
                 // per-profile catalogue row before closing the repository so a
                 // later launch can reuse the converted game instead of re-dexing it.
@@ -100,6 +108,12 @@ public final class HubEngineInstaller {
                 }
                 item = persisted;
                 writeTextAtomically(installedHashFile, requestedHash);
+            }
+
+            File installedGameDir = new File(item.getPathExt());
+            if (!installedGameDir.isDirectory()) {
+                throw new IOException("J2ME engine reported an installed game path that does not exist: " +
+                        installedGameDir.getAbsolutePath());
             }
 
             File configDir = new File(Config.getConfigsDir(), item.getPath());
