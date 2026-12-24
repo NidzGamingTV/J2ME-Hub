@@ -15,6 +15,7 @@ Trial 1.2.1 uses a separate debug application ID (`.trial121`) because GitHub-ho
 - The Hub reattaches surviving workers or relaunches a worker after process loss.
 - Closing a tab removes its recovery intent but does not delete the saved profile, private JAR, or profile storage.
 - Worker exit notifications are handled by the Hub-process receiver, which clears the lane lease and recovery marker in the same process that owns the shared registry.
+- Each lane assignment carries a monotonically increasing generation token; delayed exit messages from a previous worker cannot release a newer assignment for the same profile.
 
 ## Automated CI acceptance
 
