@@ -118,7 +118,7 @@ def patch_manifest() -> None:
         ET.SubElement(intent_filter, "category", {ANDROID + "name": LAUNCHER})
 
     for lane, process in (("One", ":hub_session_one"), ("Two", ":hub_session_two")):
-        activity = add_activity(
+        add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
             launchMode="singleTask",
@@ -126,6 +126,19 @@ def patch_manifest() -> None:
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
             process=process,
         )
+
+    receiver_name = "com.trg.j2mehub.runtime.SessionExitedReceiver"
+    receiver = None
+    for existing in app.findall("receiver"):
+        if existing.attrib.get(ANDROID + "name") == receiver_name:
+            receiver = existing
+            break
+    if receiver is None:
+        receiver = ET.SubElement(app, "receiver", {
+            ANDROID + "name": receiver_name,
+            ANDROID + "exported": "false",
+        })
+
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
