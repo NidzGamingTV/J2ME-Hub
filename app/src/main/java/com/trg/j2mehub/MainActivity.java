@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(20), dp(8), dp(20), 0);
         EditText account = input("Account label (e.g. Account 01)");
         EditText game = input("Game title");
-        game.setText("Java ME Game");
+        game.setText(getString(R.string.default_game_title));
         EditText ign = input("In-game name (optional)");
         form.addView(account);
         addTop(form, game, 10);
