@@ -23,6 +23,13 @@ Date: 2026-12-24
 - Android manifest/resource XML files parse.
 - Android CI workflow YAML parses.
 
+## User device confirmation
+
+- User installed and opened the Trial 1.0 APK.
+- Screenshot shows three saved profiles in the Account Library.
+- Each of the three displayed profiles shows the status `JAR linked`.
+- This confirms the visible profile list and JAR-linked state on the tested device. It does not independently establish restart persistence or game execution.
+
 ## Not run / unverified
 
 - APK installation and app launch on a physical Android device: awaiting user testing.
