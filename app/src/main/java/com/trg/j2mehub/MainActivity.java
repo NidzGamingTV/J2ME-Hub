@@ -523,6 +523,9 @@ public final class MainActivity extends Activity {
         if (sessionSurfaceFrame == null) throw new IllegalStateException("Hub surface is not ready.");
 
         SurfaceView view = new SurfaceView(this);
+        // The embedded SurfaceControlViewHost hierarchy needs the SurfaceView
+        // above its parent window to receive input events.
+        view.setZOrderOnTop(true);
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
         view.setVisibility(profileId == tabController.getActiveProfileId()
@@ -559,7 +562,10 @@ public final class MainActivity extends Activity {
     private void resetSessionSurface(long profileId) {
         SurfaceView old = sessionSurfaces.remove(profileId);
         readySessionSurfaces.remove(profileId);
-        if (old != null && sessionSurfaceFrame != null) sessionSurfaceFrame.removeView(old);
+        if (old != null) {
+            com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(old, null);
+            if (sessionSurfaceFrame != null) sessionSurfaceFrame.removeView(old);
+        }
     }
 
     private void notifySessionResize(long profileId, int width, int height) {
