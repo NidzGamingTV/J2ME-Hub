@@ -20,17 +20,25 @@ public final class SessionTwoActivity extends MicroActivity {
     private final BroadcastReceiver closeReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (intent == null
-                    || !SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) return;
+            if (intent == null) return;
             long requestedId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
-            if (requestedId == hubProfileId) finish();
+            if (requestedId != hubProfileId) return;
+            if (SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) {
+                finish();
+            } else if (SessionSurfaceProtocol.ACTION_RESIZE_SESSION.equals(intent.getAction())) {
+                HubSurfaceHost.resize(SessionTwoActivity.this,
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_WIDTH, 0),
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, 0));
+            }
         }
     };
 
     @Override
     public void onCreate(Bundle state) {
         hubProfileId = getIntent().getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, 0L);
-        IntentFilter filter = new IntentFilter(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
+        filter.addAction(SessionSurfaceProtocol.ACTION_RESIZE_SESSION);
         ContextCompat.registerReceiver(this, closeReceiver, filter,
                 ContextCompat.RECEIVER_NOT_EXPORTED);
         closeReceiverRegistered = true;
