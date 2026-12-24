@@ -164,7 +164,7 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Two live lanes are available in this trial; device stability and background continuity still require testing.",
+                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Six live worker lanes are available in this trial; practical capacity depends on device memory and performance.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
@@ -393,14 +393,9 @@ public final class MainActivity extends Activity {
                             return;
                         }
 
-                        Intent intent;
-                        if (lane == SessionLanePool.Lane.PRIMARY) {
-                            intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
-                                    MainActivity.this, javax.microedition.shell.SessionOneActivity.class);
-                        } else {
-                            intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
-                                    MainActivity.this, javax.microedition.shell.SessionTwoActivity.class);
-                        }
+                        Intent intent = new Intent(Intent.ACTION_DEFAULT,
+                                Uri.parse(game.appDirectory), MainActivity.this);
+                        intent.setClassName(MainActivity.this, lane.getWorkerActivityClassName());
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
