@@ -23,7 +23,7 @@ J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game 
 
 ## Trial 1.1 progress
 
-- A selected JAR is copied into app-private `files/game-vault/` storage after archive validation.
+- The Trial 1.1 debug APK uses package ID `com.trg.j2mehub.trial11` so it can be installed alongside Trial 1.0 without overwriting its app data. A selected JAR is copied into app-private `files/game-vault/` storage after archive validation.
 - The Game Vault computes SHA-256 and deduplicates identical JAR contents.
 - Account database schema v2 adds hash, private path, display filename, and byte size while preserving existing profile records and external JAR URI fields.
 - A two-lane reservation allocator and JVM tests are added. This only reserves future process slots; it does not launch or run MIDlets.
