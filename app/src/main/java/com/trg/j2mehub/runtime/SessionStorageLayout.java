@@ -24,10 +24,10 @@ public final class SessionStorageLayout {
         }
 
         File base = new File(appFilesDirectory, ROOT_DIRECTORY).getCanonicalFile();
-        File root = new File(base, PROFILE_PREFIX + profileId).getCanonicalFile();
-        String basePath = base.getPath() + File.separator;
-        if (!root.getPath().startsWith(basePath)) {
-            throw new IOException("Profile session root escaped the Hub sessions directory.");
+        String expectedName = PROFILE_PREFIX + profileId;
+        File root = new File(base, expectedName).getCanonicalFile();
+        if (!base.equals(root.getParentFile()) || !expectedName.equals(root.getName())) {
+            throw new IOException("Profile session root is redirected or overlaps another profile.");
         }
         return root;
     }
