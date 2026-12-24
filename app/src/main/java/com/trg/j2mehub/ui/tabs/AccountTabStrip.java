@@ -62,9 +62,10 @@ public final class AccountTabStrip extends HorizontalScrollView {
         for (GameTab tab : safeTabs) {
             if (tab == null) continue;
             boolean active = tab.getProfileId() == activeProfileId;
-            tabRow.addView(createTab(tab, active), new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(40)));
+            LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            itemParams.setMargins(dp(3), 0, dp(3), 0);
+            tabRow.addView(createTab(tab, active), itemParams);
         }
 
         if (activeProfileId > 0L) {
@@ -126,8 +127,6 @@ public final class AccountTabStrip extends HorizontalScrollView {
         });
         item.addView(close, new LinearLayout.LayoutParams(dp(30), dp(34)));
 
-        LinearLayout.LayoutParams spacing = (LinearLayout.LayoutParams) item.getLayoutParams();
-        // The caller owns the outer tab spacing through margins added below.
         return item;
     }
 
