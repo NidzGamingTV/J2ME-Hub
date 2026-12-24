@@ -40,6 +40,7 @@ import com.trg.j2mehub.ui.tabs.GameTab;
 import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import com.trg.j2mehub.runtime.SessionRecoveryStore;
+import com.trg.j2mehub.runtime.SessionStorageLayout;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
 
