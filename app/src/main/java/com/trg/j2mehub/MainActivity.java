@@ -558,9 +558,13 @@ public final class MainActivity extends Activity {
         sessionRecoveryStore.markStopped(profileId);
         resetSessionSurface(profileId);
 
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        long generation = lane == null ? 0L
+                : sessionProcessManager.getGeneration(lane, profileId);
         Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
                 .setPackage(getPackageName())
-                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId);
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
         sendBroadcast(close);
 
         refreshTabs();
@@ -625,9 +629,14 @@ public final class MainActivity extends Activity {
 
     private void notifySessionResize(long profileId, int width, int height) {
         if (!attachedSessionSurfaces.contains(profileId) || width <= 0 || height <= 0) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null) return;
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        if (generation <= 0L) return;
         Intent resize = new Intent(SessionSurfaceProtocol.ACTION_RESIZE_SESSION)
                 .setPackage(getPackageName())
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, width)
                 .putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, height);
         sendBroadcast(resize);
