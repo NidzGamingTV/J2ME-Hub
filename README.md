@@ -1,5 +1,19 @@
 # J2ME Hub
 
+## Current development: Trial 1.3.0 — Dynamic six-session runtime
+
+The previous Trial 1.2.1 build was confirmed working by the user with two games hosted inside one J2ME Hub Recent Apps task. Trial 1.3.0 extends the existing isolated-worker model from two fixed lanes to six dynamically allocated worker slots.
+
+- Six independent worker process names and six matching embedded worker Activities are declared by the build overlay.
+- The Hub allocator assigns the next free lane to a profile and reuses that profile's existing lane.
+- All worker Activities remain inside the single Hub task; the Hub MainActivity remains the only launcher/Recent Apps task root.
+- Session state, profile-specific storage, and generation-guarded close/resize/exit IPC are retained.
+- The maximum configured live-session capacity is six. This is a software slot limit, not a guarantee that every device can sustain six active games; memory, game load, and thermal limits determine practical capacity.
+- Trial 1.3.0 uses package suffix `.trial130` and is installed separately from Trial 1.2.1. Keep the working baseline installed.
+
+The six-session build is a test candidate only until CI and physical-device tests pass. CI passing does not establish six-game device stability, resource/RMS isolation at six sessions, or background continuity.
+
+
 **Trial 1.0 — Standalone Android foundation**  
 Package: `com.trg.j2mehub`
 
