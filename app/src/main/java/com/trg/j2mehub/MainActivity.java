@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("MULTI-ACCOUNT MANAGER  ·  TRIAL 1.0", 11, MUTED, true);
+        TextView subtitle = text("MULTI-ACCOUNT MANAGER  ·  TRIAL 1.1", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
