@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
@@ -111,13 +112,12 @@ public final class GameTabControllerTest {
 
     @Test
     public void restoreWithMissingSelectionFallsBackToFirstTab() {
-        GameTabController original = new GameTabController();
-        original.open(10L, "One");
-        GameTabController.SavedState state = original.saveState();
+        GameTabController.SavedState state = new GameTabController.SavedState(
+                Arrays.asList(new GameTab(10L, "One"), new GameTab(20L, "Two")), 99L);
 
-        // SavedState is immutable and produced only by the controller.
         GameTabController restored = GameTabController.restore(state);
         assertEquals(10L, restored.getActiveProfileId());
+        assertEquals(2, restored.size());
     }
 
     @Test
