@@ -1,6 +1,7 @@
 package com.trg.j2mehub;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
@@ -25,10 +26,18 @@ import com.trg.j2mehub.data.AccountStore;
 import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
-import com.trg.j2mehub.engine.PendingJ2meEngineBridge;
+import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
+import com.trg.j2mehub.runtime.SessionLanePool;
+import com.trg.j2mehub.runtime.SessionProcessManager;
 import ru.playsoftware.j2meloader.R;
+import ru.woesss.j2me.installer.HubEngineInstaller;
+import javax.microedition.shell.SessionOneActivity;
+import javax.microedition.shell.SessionTwoActivity;
 
+import java.io.File;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -46,6 +55,8 @@ public final class MainActivity extends Activity {
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
     private long jarTargetProfileId = -1L;
+    private SessionProcessManager sessionProcessManager;
+    private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -55,8 +66,15 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         accountStore = new AccountStore(this);
-        engineBridge = new PendingJ2meEngineBridge();
+        engineBridge = new IntegratedJ2meEngineBridge();
+        sessionProcessManager = new SessionProcessManager(this);
         renderScreen();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (sessionProcessManager != null) sessionProcessManager.reconcile();
     }
 
     @Override
@@ -99,7 +117,7 @@ public final class MainActivity extends Activity {
         }
 
         TextView note = text(
-                "Saved profiles are separate from running game sessions. Game launch stays disabled until a real emulator adapter and account isolation tests are complete.",
+                "Saved profiles are separate from running sessions. Trial 1.1 can launch one MIDlet per isolated process lane; two-account stability, data isolation, and background continuity still require device testing.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
@@ -177,6 +195,12 @@ public final class MainActivity extends Activity {
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
         addTop(card, text(jarStatus, 11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
 
+        Button launch = button(profile.hasPrivateJarCopy() ? "Launch / Resume" : "Attach a JAR to launch",
+                profile.hasPrivateJarCopy() ? ACCENT : PANEL_ALT, FG);
+        launch.setEnabled(profile.hasPrivateJarCopy());
+        launch.setOnClickListener(v -> launchProfile(profile));
+        addTop(card, launch, 7);
+
         LinearLayout actions = new LinearLayout(this);
         Button attach = button(profile.hasJarAttached() ? "Replace JAR" : "Attach JAR",
                 PANEL_ALT, FG);
@@ -190,6 +214,96 @@ public final class MainActivity extends Activity {
         actions.addView(remove, removeParams);
         addTop(card, actions, 2);
         return card;
+    }
+
+    private void launchProfile(AccountProfile profile) {
+        if (profile == null || !profile.hasPrivateJarCopy()) {
+            Toast.makeText(this, "Import a valid JAR into this profile first.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        synchronized (launchesInProgress) {
+            if (!launchesInProgress.add(profile.id)) {
+                Toast.makeText(this, "This profile is already being prepared.",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+
+        final SessionLanePool.Lane previousLane = sessionProcessManager.findLane(profile.id);
+        final boolean alreadyReserved = previousLane != null;
+        final SessionLanePool.Lane lane;
+        try {
+            lane = sessionProcessManager.acquire(profile.id);
+        } catch (Exception error) {
+            synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+            Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        File jarFile = new File(profile.jarFilePath);
+        File sessionRoot = new File(getFilesDir(),
+                "sessions/profile_" + profile.id);
+        Toast.makeText(this,
+                "Preparing " + profile.displayName + " in " + lane.name() + " lane...",
+                Toast.LENGTH_SHORT).show();
+
+        importExecutor.execute(() -> {
+            try {
+                HubEngineInstaller.InstalledGame game = HubEngineInstaller.installJar(
+                        (Application) getApplication(), sessionRoot, jarFile);
+
+                mainHandler.post(() -> {
+                    try {
+                        if (isFinishing() || isDestroyed()) {
+                            if (!alreadyReserved) sessionProcessManager.release(lane, profile.id);
+                            return;
+                        }
+
+                        Intent intent;
+                        if (lane == SessionLanePool.Lane.PRIMARY) {
+                            intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
+                                    MainActivity.this, SessionOneActivity.class);
+                        } else {
+                            intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
+                                    MainActivity.this, SessionTwoActivity.class);
+                        }
+                        intent.putExtra("midletName", game.title);
+                        intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
+                        intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
+                        intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        startActivity(intent);
+                    } catch (Exception error) {
+                        if (!alreadyReserved && !sessionProcessManager.isProcessAlive(lane)) {
+                            sessionProcessManager.release(lane, profile.id);
+                        }
+                        Toast.makeText(MainActivity.this,
+                                "Unable to start this session: " + safeMessage(error),
+                                Toast.LENGTH_LONG).show();
+                    } finally {
+                        synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+                    }
+                });
+            } catch (Exception error) {
+                if (!alreadyReserved && !sessionProcessManager.isProcessAlive(lane)) {
+                    sessionProcessManager.release(lane, profile.id);
+                }
+                mainHandler.post(() -> {
+                    synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+                    if (!isFinishing()) {
+                        Toast.makeText(this, "Game preparation failed: " + safeMessage(error),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private String safeMessage(Throwable error) {
+        String message = error == null ? null : error.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? "Unknown error" : message;
     }
 
     private void showAddProfileDialog() {
