@@ -23,7 +23,7 @@ import ru.playsoftware.j2meloader.util.FileUtils;
 public final class HubEngineInstaller {
     private HubEngineInstaller() { }
 
-    public static InstalledGame installJar(
+    public static synchronized InstalledGame installJar(
             Application application,
             File sessionRoot,
             File jarFile
@@ -62,8 +62,6 @@ public final class HubEngineInstaller {
                 throw new IOException("The selected JAR is older than the version already installed for this profile.");
             }
 
-            boolean newlyInstalled = status == AppInstaller.STATUS_NEW ||
-                    status == AppInstaller.STATUS_NEWEST;
             File installedHashFile = new File(sessionRoot, ".j2mehub-installed-jar.sha256");
             String requestedHash = sha256(jarFile);
             boolean contentChanged = !requestedHash.equals(readText(installedHashFile));
