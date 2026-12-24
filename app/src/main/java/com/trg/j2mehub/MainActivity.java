@@ -301,19 +301,21 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        synchronized (launchesInProgress) {
+            if (launchesInProgress.contains(profile.id)) return;
+        }
+
         SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
-        if (existingLane != null && sessionProcessManager.isProcessAlive(existingLane)
-                && attachedSessionSurfaces.contains(profile.id)) {
+        boolean existingProcessAlive = existingLane != null
+                && sessionProcessManager.isProcessAlive(existingLane);
+        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)) {
             applyActiveSurface();
             return;
         }
-        if (existingLane == null || !sessionProcessManager.isProcessAlive(existingLane)) {
+        if (existingLane != null && !existingProcessAlive) {
             attachedSessionSurfaces.remove(profile.id);
-            resetSessionSurface(profile.id);
-            profileSurface = getOrCreateSessionSurface(profile.id);
-            if (!readySessionSurfaces.contains(profile.id)) {
-                return;
-            }
+            com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(profileSurface, null);
+            sessionProcessManager.release(existingLane, profile.id);
         }
 
         synchronized (launchesInProgress) {
