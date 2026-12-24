@@ -7,7 +7,13 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Message;
+import android.os.Messenger;
+import android.view.SurfaceHolder;
+import android.view.SurfaceControlViewHost;
+import android.view.SurfaceView;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -15,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,6 +35,10 @@ import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
+import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
+import com.trg.j2mehub.ui.tabs.AccountTabStrip;
+import com.trg.j2mehub.ui.tabs.GameTab;
+import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
@@ -35,9 +46,13 @@ import javax.microedition.shell.SessionOneActivity;
 import javax.microedition.shell.SessionTwoActivity;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -59,6 +74,17 @@ public final class MainActivity extends Activity {
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final GameTabController tabController = new GameTabController();
+    private final Map<Long, SurfaceControlViewHost.SurfacePackage> sessionSurfaces = new HashMap<>();
+    private AccountTabStrip tabStrip;
+    private SurfaceView sessionSurface;
+    private FrameLayout sessionSurfaceFrame;
+    private LinearLayout profileCardsContainer;
+    private TextView profileCountView;
+    private boolean sessionSurfaceReady;
+    private long pendingProfileId;
+    private final Messenger surfaceMessenger = new Messenger(
+            new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,6 +94,7 @@ public final class MainActivity extends Activity {
         accountStore = new AccountStore(this);
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
+        restoreTabState();
         renderScreen();
     }
 
@@ -75,6 +102,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
+        applyActiveSurface();
     }
 
     @Override
@@ -99,29 +127,71 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("MULTI-ACCOUNT MANAGER  ·  TRIAL 1.1.1", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  MULTI-ACCOUNT TABS  ·  TRIAL 1.2.0", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
-        addTop(root, buildEngineCard(), 22);
-        List<AccountProfile> profiles = accountStore.getAll();
-        addTop(root, buildSectionHeader(), 22);
-        addTop(root, buildSummary(profiles.size()), 12);
-
-        if (profiles.isEmpty()) {
-            addTop(root, buildEmptyState(), 12);
-        } else {
-            for (AccountProfile profile : profiles) {
-                addTop(root, buildProfileCard(profile), 10);
+        tabStrip = new AccountTabStrip(this);
+        tabStrip.setListener(new AccountTabStrip.Listener() {
+            @Override
+            public void onTabSelected(long profileId) {
+                selectProfileTab(profileId);
             }
-        }
+
+            @Override
+            public void onTabCloseRequested(long profileId) {
+                closeProfileTab(profileId);
+            }
+        });
+        addTop(root, tabStrip, 12);
+
+        sessionSurfaceFrame = new FrameLayout(this);
+        sessionSurfaceFrame.setBackgroundColor(Color.BLACK);
+        sessionSurfaceFrame.setMinimumHeight(dp(340));
+        sessionSurface = new SurfaceView(this);
+        sessionSurface.setFocusable(true);
+        sessionSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                sessionSurfaceReady = true;
+                if (pendingProfileId > 0L) {
+                    AccountProfile pending = findProfile(pendingProfileId);
+                    pendingProfileId = 0L;
+                    if (pending != null) launchProfile(pending);
+                } else {
+                    applyActiveSurface();
+                }
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                sessionSurfaceReady = width > 0 && height > 0;
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                sessionSurfaceReady = false;
+            }
+        });
+        sessionSurfaceFrame.addView(sessionSurface, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addTop(root, sessionSurfaceFrame, 10);
+
+        addTop(root, buildEngineCard(), 18);
+        addTop(root, buildSectionHeader(), 22);
+        addTop(root, buildSummary(0), 12);
+        profileCardsContainer = new LinearLayout(this);
+        profileCardsContainer.setOrientation(LinearLayout.VERTICAL);
+        addTop(root, profileCardsContainer, 10);
+        refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are separate from running sessions. Trial 1.1 can launch one MIDlet per isolated process lane; two-account stability, data isolation, and background continuity still require device testing.",
+                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Two live lanes are available in this trial; device stability and background continuity still require testing.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
         setContentView(scroll);
+        refreshTabs();
     }
 
     private View buildEngineCard() {
