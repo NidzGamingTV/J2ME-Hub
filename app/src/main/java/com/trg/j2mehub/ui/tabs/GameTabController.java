@@ -126,7 +126,7 @@ public final class GameTabController {
         private final List<GameTab> tabs;
         private final long activeProfileId;
 
-        private SavedState(List<GameTab> tabs, long activeProfileId) {
+        SavedState(List<GameTab> tabs, long activeProfileId) {
             this.tabs = Collections.unmodifiableList(new ArrayList<>(tabs));
             this.activeProfileId = activeProfileId;
         }
