@@ -83,7 +83,6 @@ public final class MainActivity extends Activity {
     private FrameLayout sessionSurfaceFrame;
     private LinearLayout profileCardsContainer;
     private TextView profileCountView;
-    private long pendingProfileId;
     private final Messenger surfaceMessenger = new Messenger(
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
 
@@ -165,6 +164,9 @@ public final class MainActivity extends Activity {
         addTop(root, note, 22);
         setContentView(scroll);
         refreshTabs();
+        for (GameTab tab : tabController.getTabs()) {
+            getOrCreateSessionSurface(tab.getProfileId());
+        }
     }
 
     private View buildEngineCard() {
@@ -262,6 +264,10 @@ public final class MainActivity extends Activity {
     }
 
     private void launchProfile(AccountProfile profile) {
+        launchProfile(profile, true);
+    }
+
+    private void launchProfile(AccountProfile profile, boolean activateTab) {
         if (profile == null) return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             Toast.makeText(this, "Embedded game tabs require Android 11 or newer.",
@@ -269,7 +275,19 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        openProfileTab(profile);
+        long previousActiveId = tabController.getActiveProfileId();
+        if (!tabController.isOpen(profile.id)) {
+            tabController.open(profile.id, profile.displayName);
+            if (!activateTab && previousActiveId > 0L) {
+                tabController.select(previousActiveId);
+            }
+            persistTabState();
+            refreshTabs();
+        } else if (activateTab) {
+            tabController.select(profile.id);
+            persistTabState();
+            refreshTabs();
+        }
         if (!profile.hasPrivateJarCopy()) {
             Toast.makeText(this, "Attach a JAR to this profile before launching the game.",
                     Toast.LENGTH_LONG).show();
@@ -278,7 +296,6 @@ public final class MainActivity extends Activity {
         SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
         if (!readySessionSurfaces.contains(profile.id)
                 || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
-            pendingProfileId = profile.id;
             Toast.makeText(this, "Preparing the Hub game surface...",
                     Toast.LENGTH_SHORT).show();
             return;
@@ -495,7 +512,7 @@ public final class MainActivity extends Activity {
         refreshTabs();
         if (wasActive) {
             AccountProfile fallback = findProfile(tabController.getActiveProfileId());
-            if (fallback != null) launchProfile(fallback);
+            if (fallback != null) launchProfile(fallback, false);
         }
     }
 
@@ -516,12 +533,12 @@ public final class MainActivity extends Activity {
             @Override
             public void surfaceCreated(SurfaceHolder holder) {
                 readySessionSurfaces.add(profileId);
-                if (pendingProfileId == profileId) {
-                    pendingProfileId = 0L;
-                    AccountProfile pending = findProfile(profileId);
-                    if (pending != null) launchProfile(pending);
-                } else {
-                    applyActiveSurface();
+                applyActiveSurface();
+                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+                if (lane != null && sessionProcessManager.isProcessAlive(lane)
+                        && !attachedSessionSurfaces.contains(profileId)) {
+                    AccountProfile restored = findProfile(profileId);
+                    if (restored != null) launchProfile(restored, false);
                 }
             }
 
@@ -530,6 +547,10 @@ public final class MainActivity extends Activity {
                 if (width > 0 && height > 0) {
                     readySessionSurfaces.add(profileId);
                     notifySessionResize(profileId, width, height);
+                    if (!attachedSessionSurfaces.contains(profileId)) {
+                        AccountProfile profile = findProfile(profileId);
+                        if (profile != null) launchProfile(profile, false);
+                    }
                 }
             }
 
