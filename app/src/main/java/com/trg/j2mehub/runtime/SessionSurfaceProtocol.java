@@ -11,6 +11,7 @@ public final class SessionSurfaceProtocol {
     public static final String EXTRA_HEIGHT = "com.trg.j2mehub.surface.HEIGHT";
     public static final String EXTRA_SURFACE_PACKAGE = "com.trg.j2mehub.surface.PACKAGE";
     public static final String ACTION_CLOSE_SESSION = "com.trg.j2mehub.surface.CLOSE_SESSION";
+    public static final String ACTION_RESIZE_SESSION = "com.trg.j2mehub.surface.RESIZE_SESSION";
 
     public static final int MSG_SURFACE_READY = 7101;
     public static final int MSG_SURFACE_FAILED = 7102;
