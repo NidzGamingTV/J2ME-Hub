@@ -394,7 +394,7 @@ public final class MainActivity extends Activity {
                         }
 
                         Intent intent = new Intent(Intent.ACTION_DEFAULT,
-                                Uri.parse(game.appDirectory), MainActivity.this);
+                                Uri.parse(game.appDirectory));
                         intent.setClassName(MainActivity.this, lane.getWorkerActivityClassName());
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
