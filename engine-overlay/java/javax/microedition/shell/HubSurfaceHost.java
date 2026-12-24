@@ -55,8 +55,10 @@ public final class HubSurfaceHost {
 
             activity.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             activity.getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
-            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            // Touch input is handled by the Hub's embedded SurfaceView; keep
+            // the worker Activity focusable so hardware/key events still reach
+            // MicroActivity.dispatchKeyEvent().
+            activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
 
             SurfaceControlViewHost.SurfacePackage surfacePackage = host.getSurfacePackage();
             if (surfacePackage == null) {
