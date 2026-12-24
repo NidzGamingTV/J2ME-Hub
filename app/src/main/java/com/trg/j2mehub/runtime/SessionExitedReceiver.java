@@ -12,6 +12,7 @@ public final class SessionExitedReceiver extends BroadcastReceiver {
                 !SessionProcessManager.ACTION_SESSION_EXITED.equals(intent.getAction())) return;
         String lane = intent.getStringExtra(SessionProcessManager.EXTRA_LANE);
         long profileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, 0L);
-        SessionProcessManager.releaseFromExitBroadcast(context, lane, profileId);
+        long generation = intent.getLongExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
+        SessionProcessManager.releaseFromExitBroadcast(context, lane, profileId, generation);
     }
 }
