@@ -18,9 +18,8 @@ public final class SessionSurfaceCompat {
     }
 
     public static void mount(SurfaceView view, Object surfacePackage) {
-        if (surfacePackage == null) {
-            view.clearChildSurfacePackage();
-            return;
+        if (!(surfacePackage instanceof SurfaceControlViewHost.SurfacePackage)) {
+            throw new IllegalArgumentException("A valid SurfacePackage is required.");
         }
         view.setChildSurfacePackage((SurfaceControlViewHost.SurfacePackage) surfacePackage);
     }
