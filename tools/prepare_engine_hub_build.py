@@ -132,7 +132,7 @@ def patch_manifest() -> None:
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
-            launchMode="standard",
+            launchMode="singleTask",
             label="@string/session_one_label" if lane == "One" else "@string/session_two_label",
             theme="@style/AppTheme.SessionHost",
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
@@ -169,8 +169,8 @@ def patch_manifest() -> None:
         worker = activities.get(f"javax.microedition.shell.Session{lane}Activity")
         if worker is None:
             raise RuntimeError(f"Session{lane}Activity is missing.")
-        if worker.attrib.get(ANDROID + "launchMode") != "standard":
-            raise RuntimeError(f"Session{lane}Activity must join the Hub task.")
+        if worker.attrib.get(ANDROID + "launchMode") != "singleTask":
+            raise RuntimeError(f"Session{lane}Activity must be singleTask within the Hub task.")
         if ANDROID + "taskAffinity" in worker.attrib:
             raise RuntimeError(f"Session{lane}Activity must not create a separate task.")
         if worker.attrib.get(ANDROID + "process") != f":hub_session_{lane.lower()}":
