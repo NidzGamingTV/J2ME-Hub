@@ -61,3 +61,19 @@ Date: 2026-12-24
 - App version is bumped to `0.2.1-trial1.1.1`.
 - Package ID is changed to `com.trg.j2mehub.trial111` to install alongside the earlier CI-signed Trial 1.1 APK without overwriting its local profile data.
 - GitHub Actions build, unit tests, lint, APK artifact, and physical-device game launch: pending.
+
+
+## Trial 1.1.1 — CI build validation passed
+
+- Android CI run #82: https://github.com/NidzGamingTV/J2ME-Hub/actions/runs/51544991276
+- Commit: `84bcf23e1ef72de4655f4551b35e2cb7ce8397ec`.
+- JDK/Android SDK setup: passed.
+- Engine integration overlay preparation: passed.
+- `:app:testOpenDebugUnitTest`, `:app:lintOpenDebug`, and `:app:assembleOpenDebug`: passed.
+- Hub-owned lint gate: passed.
+- Artifact: `J2ME-Hub-Trial-1.1.1-integrated-debug`, artifact ID `17750294657`.
+- APK: `J2ME_Hub-0.2.1-trial1.1.1-open-debug.apk`, 22,713,357 bytes.
+- ZIP/APK integrity check: passed (`unzip -t` reported no errors).
+- SHA-256: `c7e691e707b04e327c87a2fa6602fe16a2ab2eedad9e40a5297f766b28d1cf72`.
+- Package suffix: `.trial111` (side-by-side install; existing Trial 1.1 data is not overwritten).
+- Physical device installation and actual MIDlet launch after the fix: not yet verified.
