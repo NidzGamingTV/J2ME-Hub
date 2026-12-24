@@ -78,7 +78,7 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial11"',
+        '            applicationIdSuffix = ".trial111"',
         "side-by-side debug application ID",
     )
     text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.1.1", null)')
