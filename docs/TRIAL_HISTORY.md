@@ -3,7 +3,7 @@
 | Trial | Date | Scope | Status |
 |---|---|---|---|
 | 1.0 | 2026-12-24 | Standalone Android foundation, local account profiles, JAR URI attachment, engine boundary, unit tests, and GitHub Actions | Merged to main; GitHub Actions runs #16, #17 and #18 passed; user screenshot confirms three profiles with JAR linked; restart persistence and emulator execution remain unverified |
-| 1.1 | 2026-12-24 | Pin J2ME Loader candidate, private JAR Game Vault, two-lane reservation model, and baseline engine CI | In progress; code and tests added; CI and engine baseline build pending; device vault test pending |
+| 1.1 | 2026-12-24 | Pin and wire J2ME Loader engine module, private JAR Game Vault, game install/launch adapter, two isolated process activities, persisted lane manager, and CI | In progress; upstream baseline CI passed; integrated Hub build and device concurrency tests pending |
 
 ## Trial 1.0 record
 
@@ -22,6 +22,10 @@
 - J2ME Loader upstream is linked at `engine/J2ME-Loader`, pinned to `4c6da8438d9226973820b3de902f35efc225d952`.
 - Engine source is not yet integrated into the Hub app; baseline build validation is pending.
 - Prototype target: two isolated Android process lanes, each hosting no more than one live MIDlet.
+- Added HubEngineInstaller to convert a private Game Vault JAR under the account's session root.
+- Added Launch/Resume UI action for profiles with a private JAR copy.
+- Added two distinct Android process activities and a persisted session lane manager.
+- Integrated Hub APK CI is pending; no simultaneous-game device test is claimed.
 - Added private Game Vault with SHA-256 deduplication and schema v2 metadata.
 - Added pure-Java two-lane reservation allocator and unit tests; this does not represent live game sessions.
 - Device test of private Game Vault import is pending.
