@@ -35,10 +35,7 @@ public final class SessionStorageLayout {
     public static File ensureProfileRoot(File appFilesDirectory, long profileId)
             throws IOException {
         File root = profileRoot(appFilesDirectory, profileId);
-        if (!root.isDirectory() && !root.mkdirs()) {
-            throw new IOException("Unable to create isolated session storage for profile "
-                    + profileId + ".");
-        }
+        if (!root.isDirectory()) root.mkdirs();
         if (!root.isDirectory()) {
             throw new IOException("Profile session storage is not a directory: " + root);
         }
