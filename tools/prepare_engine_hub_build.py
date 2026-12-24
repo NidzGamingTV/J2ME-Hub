@@ -132,7 +132,8 @@ def patch_manifest() -> None:
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
-            launchMode="singleTask",
+            launchMode="singleInstance",
+            taskAffinity="${applicationId}.session" + lane.lower(),
             theme="@style/AppTheme.NoActionBar",
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
             process=process,
