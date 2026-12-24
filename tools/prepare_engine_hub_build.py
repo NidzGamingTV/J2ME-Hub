@@ -134,6 +134,7 @@ def patch_manifest() -> None:
             exported="false",
             launchMode="singleInstance",
             taskAffinity="${applicationId}.session" + lane.lower(),
+            label="@string/session_one_label" if lane == "One" else "@string/session_two_label",
             theme="@style/AppTheme.NoActionBar",
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
             process=process,
