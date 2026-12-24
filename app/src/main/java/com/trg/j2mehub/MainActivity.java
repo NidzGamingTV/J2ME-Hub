@@ -1,0 +1,323 @@
+package com.trg.j2mehub;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.trg.j2mehub.data.AccountProfile;
+import com.trg.j2mehub.data.AccountProfileRules;
+import com.trg.j2mehub.data.AccountStore;
+import com.trg.j2mehub.engine.J2meEngineBridge;
+import com.trg.j2mehub.engine.PendingJ2meEngineBridge;
+
+import java.util.List;
+
+/** First standalone J2ME Hub screen: profile library and per-profile JAR linking. */
+public final class MainActivity extends Activity {
+    private static final int REQUEST_PICK_JAR = 4101;
+    private static final int BG = Color.rgb(9, 11, 16);
+    private static final int PANEL = Color.rgb(20, 24, 33);
+    private static final int PANEL_ALT = Color.rgb(28, 33, 44);
+    private static final int FG = Color.rgb(244, 246, 250);
+    private static final int MUTED = Color.rgb(157, 166, 181);
+    private static final int ACCENT = Color.rgb(214, 75, 85);
+    private static final int GOLD = Color.rgb(222, 190, 111);
+
+    private AccountStore accountStore;
+    private J2meEngineBridge engineBridge;
+    private long jarTargetProfileId = -1L;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        accountStore = new AccountStore(this);
+        engineBridge = new PendingJ2meEngineBridge();
+        renderScreen();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (accountStore != null) accountStore.close();
+        super.onDestroy();
+    }
+
+    private void renderScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(22), dp(18), dp(28));
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(text("J2ME HUB", 27, FG, true));
+        TextView subtitle = text("MULTI-ACCOUNT MANAGER  ·  TRIAL 1.0", 11, MUTED, true);
+        subtitle.setLetterSpacing(0.08f);
+        addTop(root, subtitle, 4);
+
+        addTop(root, buildEngineCard(), 22);
+        List<AccountProfile> profiles = accountStore.getAll();
+        addTop(root, buildSectionHeader(), 22);
+        addTop(root, buildSummary(profiles.size()), 12);
+
+        if (profiles.isEmpty()) {
+            addTop(root, buildEmptyState(), 12);
+        } else {
+            for (AccountProfile profile : profiles) {
+                addTop(root, buildProfileCard(profile), 10);
+            }
+        }
+
+        TextView note = text(
+                "Saved profiles are separate from running game sessions. Game launch stays disabled until a real emulator adapter and account isolation tests are complete.",
+                12, MUTED, false);
+        note.setLineSpacing(dp(3), 1f);
+        addTop(root, note, 22);
+        setContentView(scroll);
+    }
+
+    private View buildEngineCard() {
+        LinearLayout card = panel();
+        card.addView(text("ENGINE STATUS", 11, GOLD, true));
+        addTop(card, text(engineBridge.isAvailable() ? "ENGINE READY" : "ENGINE INTEGRATION PENDING",
+                16, FG, true), 7);
+        TextView detail = text(engineBridge.getStatusMessage(), 12, MUTED, false);
+        detail.setLineSpacing(dp(3), 1f);
+        addTop(card, detail, 5);
+        return card;
+    }
+
+    private View buildSectionHeader() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = text("Account Library", 19, FG, true);
+        row.addView(heading, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button add = button("Add profile", ACCENT, FG);
+        add.setOnClickListener(v -> showAddProfileDialog());
+        row.addView(add);
+        return row;
+    }
+
+    private View buildSummary(int count) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(13), dp(14), dp(13));
+        row.setBackground(roundRect(PANEL_ALT, dp(14)));
+        TextView label = text("SAVED PROFILES  ·  NO FIXED 50-ACCOUNT CAP", 10, MUTED, true);
+        row.addView(label, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(text(String.valueOf(count), 18, FG, true));
+        return row;
+    }
+
+    private View buildEmptyState() {
+        LinearLayout card = panel();
+        card.addView(text("No accounts yet", 17, FG, true));
+        TextView hint = text(
+                "Create a profile for each game account, then attach its JAR file. Your profile list is stored locally on this device.",
+                13, MUTED, false);
+        hint.setLineSpacing(dp(4), 1f);
+        addTop(card, hint, 7);
+        Button add = button("Create first profile", PANEL_ALT, FG);
+        add.setOnClickListener(v -> showAddProfileDialog());
+        addTop(card, add, 14);
+        return card;
+    }
+
+    private View buildProfileCard(AccountProfile profile) {
+        LinearLayout card = panel();
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = text(profile.displayName, 16, FG, true);
+        heading.addView(name, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView status = text("SAVED", 10, GOLD, true);
+        status.setPadding(dp(9), dp(5), dp(9), dp(5));
+        status.setBackground(roundRect(Color.rgb(49, 43, 31), dp(20)));
+        heading.addView(status);
+        card.addView(heading);
+
+        addTop(card, text(profile.gameTitle, 13, MUTED, false), 5);
+        if (!profile.inGameName.isEmpty()) {
+            addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
+        }
+        addTop(card, text(profile.hasJarAttached() ? "JAR linked" : "No JAR linked",
+                11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
+
+        LinearLayout actions = new LinearLayout(this);
+        Button attach = button(profile.hasJarAttached() ? "Replace JAR" : "Attach JAR",
+                PANEL_ALT, FG);
+        attach.setOnClickListener(v -> openJarPicker(profile.id));
+        actions.addView(attach, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        Button remove = button("Remove", Color.rgb(61, 31, 37), Color.rgb(255, 205, 208));
+        LinearLayout.LayoutParams removeParams =
+                new LinearLayout.LayoutParams(0, dp(42), 1f);
+        removeParams.setMargins(dp(8), 0, 0, 0);
+        remove.setOnClickListener(v -> confirmDelete(profile));
+        actions.addView(remove, removeParams);
+        addTop(card, actions, 2);
+        return card;
+    }
+
+    private void showAddProfileDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText account = input("Account label (e.g. Account 01)");
+        EditText game = input("Game title");
+        game.setText("Java ME Game");
+        EditText ign = input("In-game name (optional)");
+        form.addView(account);
+        addTop(form, game, 10);
+        addTop(form, ign, 10);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("New account profile")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save profile", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String label = AccountProfileRules.normalize(account.getText().toString());
+                    String title = AccountProfileRules.normalize(game.getText().toString());
+                    if (!AccountProfileRules.isValid(label, title)) {
+                        account.setError("Account label and game title are required");
+                        return;
+                    }
+                    accountStore.add(label, title, ign.getText().toString());
+                    dialog.dismiss();
+                    renderScreen();
+                }));
+        dialog.show();
+    }
+
+    private void openJarPicker(long profileId) {
+        jarTargetProfileId = profileId;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/java-archive", "application/java",
+                "application/x-java-archive", "application/octet-stream"
+        });
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_PICK_JAR);
+        } catch (Exception error) {
+            Toast.makeText(this, "No file picker is available on this device.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_JAR || resultCode != RESULT_OK ||
+                data == null || data.getData() == null) return;
+
+        Uri uri = data.getData();
+        try {
+            int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            getContentResolver().takePersistableUriPermission(uri, flags);
+        } catch (SecurityException ignored) {
+            // Some document providers grant a temporary read-only URI.
+        }
+        int updated = accountStore.setJarUri(jarTargetProfileId, uri.toString());
+        jarTargetProfileId = -1L;
+        if (updated > 0) {
+            Toast.makeText(this, "JAR linked to profile.", Toast.LENGTH_SHORT).show();
+            renderScreen();
+        } else {
+            Toast.makeText(this, "Could not update the selected profile.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmDelete(AccountProfile profile) {
+        new AlertDialog.Builder(this)
+                .setTitle("Remove profile?")
+                .setMessage("Remove '" + profile.displayName +
+                        "' from this device? This does not delete the original JAR file.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove", (dialog, which) -> {
+                    accountStore.delete(profile.id);
+                    renderScreen();
+                })
+                .show();
+    }
+
+    private EditText input(String hint) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setTextColor(FG);
+        field.setHintTextColor(MUTED);
+        field.setHint(hint);
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        field.setBackground(roundRect(PANEL_ALT, dp(10)));
+        return field;
+    }
+
+    private LinearLayout panel() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(15), dp(15), dp(15));
+        card.setBackground(roundRect(PANEL, dp(16)));
+        return card;
+    }
+
+    private Button button(String label, int background, int foreground) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextColor(foreground);
+        button.setAllCaps(false);
+        button.setBackground(roundRect(background, dp(12)));
+        return button;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+        return view;
+    }
+
+    private GradientDrawable roundRect(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
+        return drawable;
+    }
+
+    private void addTop(LinearLayout parent, View child, int marginDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(marginDp);
+        parent.addView(child, params);
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}
