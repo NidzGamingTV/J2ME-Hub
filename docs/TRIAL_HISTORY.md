@@ -25,3 +25,4 @@
 - Added private Game Vault with SHA-256 deduplication and schema v2 metadata.
 - Added pure-Java two-lane reservation allocator and unit tests; this does not represent live game sessions.
 - Device test of private Game Vault import is pending.
+- Trial 1.1 debug uses a side-by-side package ID to avoid replacing Trial 1.0 signed with a different ephemeral CI debug key.
