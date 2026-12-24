@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="default_game_title">Java ME Game</string>
+    <string name="session_one_label">J2ME Hub — Session 1</string>
+    <string name="session_two_label">J2ME Hub — Session 2</string>
 </resources>
