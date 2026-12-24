@@ -7,7 +7,12 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Message;
+import android.os.Messenger;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -15,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,16 +34,22 @@ import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
+import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
+import com.trg.j2mehub.ui.tabs.AccountTabStrip;
+import com.trg.j2mehub.ui.tabs.GameTab;
+import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
-import javax.microedition.shell.SessionOneActivity;
-import javax.microedition.shell.SessionTwoActivity;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,6 +63,9 @@ public final class MainActivity extends Activity {
     private static final int MUTED = Color.rgb(157, 166, 181);
     private static final int ACCENT = Color.rgb(214, 75, 85);
     private static final int GOLD = Color.rgb(222, 190, 111);
+    private static final String TAB_PREFS = "hub_tabs";
+    private static final String TAB_LIST_KEY = "tabs";
+    private static final String ACTIVE_TAB_KEY = "active_profile";
 
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
@@ -59,6 +74,17 @@ public final class MainActivity extends Activity {
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final GameTabController tabController = new GameTabController();
+    private final Map<Long, SurfaceView> sessionSurfaces = new HashMap<>();
+    private final Set<Long> readySessionSurfaces = new HashSet<>();
+    private final Set<Long> attachedSessionSurfaces = new HashSet<>();
+    private AccountTabStrip tabStrip;
+    private SurfaceView sessionSurface;
+    private FrameLayout sessionSurfaceFrame;
+    private LinearLayout profileCardsContainer;
+    private TextView profileCountView;
+    private final Messenger surfaceMessenger = new Messenger(
+            new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,6 +94,7 @@ public final class MainActivity extends Activity {
         accountStore = new AccountStore(this);
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
+        restoreTabState();
         renderScreen();
     }
 
@@ -75,6 +102,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
+        applyActiveSurface();
     }
 
     @Override
@@ -99,29 +127,46 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("MULTI-ACCOUNT MANAGER  ·  TRIAL 1.1.1", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  MULTI-ACCOUNT TABS  ·  TRIAL 1.2.0", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
-        addTop(root, buildEngineCard(), 22);
-        List<AccountProfile> profiles = accountStore.getAll();
-        addTop(root, buildSectionHeader(), 22);
-        addTop(root, buildSummary(profiles.size()), 12);
-
-        if (profiles.isEmpty()) {
-            addTop(root, buildEmptyState(), 12);
-        } else {
-            for (AccountProfile profile : profiles) {
-                addTop(root, buildProfileCard(profile), 10);
+        tabStrip = new AccountTabStrip(this);
+        tabStrip.setListener(new AccountTabStrip.Listener() {
+            @Override
+            public void onTabSelected(long profileId) {
+                selectProfileTab(profileId);
             }
-        }
+
+            @Override
+            public void onTabCloseRequested(long profileId) {
+                closeProfileTab(profileId);
+            }
+        });
+        addTop(root, tabStrip, 12);
+
+        sessionSurfaceFrame = new FrameLayout(this);
+        sessionSurfaceFrame.setBackgroundColor(Color.BLACK);
+        sessionSurfaceFrame.setMinimumHeight(dp(340));
+        addTop(root, sessionSurfaceFrame, 10);
+        addTop(root, buildEngineCard(), 18);
+        addTop(root, buildSectionHeader(), 22);
+        addTop(root, buildSummary(0), 12);
+        profileCardsContainer = new LinearLayout(this);
+        profileCardsContainer.setOrientation(LinearLayout.VERTICAL);
+        addTop(root, profileCardsContainer, 10);
+        refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are separate from running sessions. Trial 1.1 can launch one MIDlet per isolated process lane; two-account stability, data isolation, and background continuity still require device testing.",
+                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Two live lanes are available in this trial; device stability and background continuity still require testing.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
         setContentView(scroll);
+        refreshTabs();
+        for (GameTab tab : tabController.getTabs()) {
+            getOrCreateSessionSurface(tab.getProfileId());
+        }
     }
 
     private View buildEngineCard() {
@@ -155,7 +200,8 @@ public final class MainActivity extends Activity {
         TextView label = text("SAVED PROFILES  ·  NO FIXED 50-ACCOUNT CAP", 10, MUTED, true);
         row.addView(label, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(text(String.valueOf(count), 18, FG, true));
+        profileCountView = text(String.valueOf(count), 18, FG, true);
+        row.addView(profileCountView);
         return row;
     }
 
@@ -195,9 +241,10 @@ public final class MainActivity extends Activity {
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
         addTop(card, text(jarStatus, 11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
 
-        Button launch = button(profile.hasPrivateJarCopy() ? "Launch / Resume" : "Attach a JAR to launch",
-                profile.hasPrivateJarCopy() ? ACCENT : PANEL_ALT, FG);
-        launch.setEnabled(profile.hasPrivateJarCopy());
+        boolean hasJar = profile.hasPrivateJarCopy();
+        Button launch = button(hasJar ? "Open tab / Launch" : "Open tab · Attach JAR",
+                hasJar ? ACCENT : PANEL_ALT, FG);
+        launch.setEnabled(true);
         launch.setOnClickListener(v -> launchProfile(profile));
         addTop(card, launch, 7);
 
@@ -217,11 +264,62 @@ public final class MainActivity extends Activity {
     }
 
     private void launchProfile(AccountProfile profile) {
-        if (profile == null || !profile.hasPrivateJarCopy()) {
-            Toast.makeText(this, "Import a valid JAR into this profile first.",
+        launchProfile(profile, true);
+    }
+
+    private void launchProfile(AccountProfile profile, boolean activateTab) {
+        if (profile == null) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            Toast.makeText(this, "Embedded game tabs require Android 11 or newer.",
                     Toast.LENGTH_LONG).show();
             return;
         }
+
+        long previousActiveId = tabController.getActiveProfileId();
+        if (!tabController.isOpen(profile.id)) {
+            tabController.open(profile.id, profile.displayName);
+            if (!activateTab && previousActiveId > 0L) {
+                tabController.select(previousActiveId);
+            }
+            persistTabState();
+            refreshTabs();
+        } else if (activateTab) {
+            tabController.select(profile.id);
+            persistTabState();
+            refreshTabs();
+        }
+        if (!profile.hasPrivateJarCopy()) {
+            Toast.makeText(this, "Attach a JAR to this profile before launching the game.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
+        if (!readySessionSurfaces.contains(profile.id)
+                || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
+            Toast.makeText(this, "Preparing the Hub game surface...",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        synchronized (launchesInProgress) {
+            if (launchesInProgress.contains(profile.id)) return;
+        }
+
+        SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
+        boolean existingProcessAlive = existingLane != null
+                && sessionProcessManager.isProcessAlive(existingLane);
+        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)) {
+            applyActiveSurface();
+            return;
+        }
+        if (existingLane != null && !existingProcessAlive) {
+            attachedSessionSurfaces.remove(profile.id);
+            sessionProcessManager.release(existingLane, profile.id);
+            resetSessionSurface(profile.id);
+            getOrCreateSessionSurface(profile.id);
+            return;
+        }
+
         synchronized (launchesInProgress) {
             if (!launchesInProgress.add(profile.id)) {
                 Toast.makeText(this, "This profile is already being prepared.",
@@ -230,22 +328,21 @@ public final class MainActivity extends Activity {
             }
         }
 
-        final SessionLanePool.Lane previousLane = sessionProcessManager.findLane(profile.id);
-        final boolean alreadyRunning = previousLane != null && sessionProcessManager.isProcessAlive(previousLane);
+        final SessionLanePool.Lane previousLane = existingLane;
+        final boolean alreadyRunning = previousLane != null
+                && sessionProcessManager.isProcessAlive(previousLane);
         final SessionLanePool.Lane lane;
         try {
             lane = sessionProcessManager.acquire(profile.id);
         } catch (Exception error) {
             synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
-            Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
             return;
         }
 
         File jarFile = new File(profile.jarFilePath);
-        File sessionRoot = new File(getFilesDir(),
-                "sessions/profile_" + profile.id);
-        Toast.makeText(this,
-                "Preparing " + profile.displayName + " in " + lane.name() + " lane...",
+        File sessionRoot = new File(getFilesDir(), "sessions/profile_" + profile.id);
+        Toast.makeText(this, "Preparing " + profile.displayName + " in " + lane.name() + " lane...",
                 Toast.LENGTH_SHORT).show();
 
         importExecutor.execute(() -> {
@@ -263,16 +360,24 @@ public final class MainActivity extends Activity {
                         Intent intent;
                         if (lane == SessionLanePool.Lane.PRIMARY) {
                             intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
-                                    MainActivity.this, SessionOneActivity.class);
+                                    MainActivity.this, javax.microedition.shell.SessionOneActivity.class);
                         } else {
                             intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(game.appDirectory),
-                                    MainActivity.this, SessionTwoActivity.class);
+                                    MainActivity.this, javax.microedition.shell.SessionTwoActivity.class);
                         }
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
+                        Bundle surfaceData = new Bundle();
+                        surfaceData.putBinder(SessionSurfaceProtocol.EXTRA_HOST_TOKEN,
+                                com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface));
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_SURFACE_DATA, surfaceData);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_CALLBACK, surfaceMessenger);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, profileSurface.getWidth());
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, profileSurface.getHeight());
+                        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                         startActivity(intent);
                     } catch (Exception error) {
                         if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
@@ -282,7 +387,9 @@ public final class MainActivity extends Activity {
                                 "Unable to start this session: " + safeMessage(error),
                                 Toast.LENGTH_LONG).show();
                     } finally {
-                        synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+                        synchronized (launchesInProgress) {
+                            launchesInProgress.remove(profile.id);
+                        }
                     }
                 });
             } catch (Exception error) {
@@ -298,6 +405,223 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void restoreTabState() {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(TAB_PREFS, MODE_PRIVATE);
+        String encoded = prefs.getString(TAB_LIST_KEY, "[]");
+        try {
+            JSONArray items = new JSONArray(encoded);
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                long profileId = item.optLong("profileId", 0L);
+                AccountProfile profile = findProfile(profileId);
+                if (profile != null) tabController.open(profile.id, profile.displayName);
+            }
+            long active = prefs.getLong(ACTIVE_TAB_KEY, 0L);
+            if (active > 0L) tabController.select(active);
+        } catch (Exception ignored) {
+            tabController.closeAll();
+        }
+    }
+
+    private void persistTabState() {
+        JSONArray items = new JSONArray();
+        for (GameTab tab : tabController.getTabs()) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("profileId", tab.getProfileId());
+                item.put("title", tab.getTitle());
+                items.put(item);
+            } catch (Exception ignored) {
+                // Keep other tab records if one title cannot be serialized.
+            }
+        }
+        getSharedPreferences(TAB_PREFS, MODE_PRIVATE).edit()
+                .putString(TAB_LIST_KEY, items.toString())
+                .putLong(ACTIVE_TAB_KEY, tabController.getActiveProfileId())
+                .apply();
+    }
+
+    private void refreshTabs() {
+        if (tabStrip == null) return;
+        List<GameTab> tabs = tabController.getTabs();
+        tabStrip.setTabs(tabs, tabController.getActiveProfileId());
+        tabStrip.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
+        if (sessionSurfaceFrame != null) {
+            sessionSurfaceFrame.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        applyActiveSurface();
+    }
+
+    private void refreshProfileCards() {
+        if (profileCardsContainer == null || accountStore == null) return;
+        List<AccountProfile> profiles = accountStore.getAll();
+        if (profileCountView != null) profileCountView.setText(String.valueOf(profiles.size()));
+        profileCardsContainer.removeAllViews();
+        if (profiles.isEmpty()) {
+            addTop(profileCardsContainer, buildEmptyState(), 0);
+        } else {
+            for (AccountProfile profile : profiles) {
+                addTop(profileCardsContainer, buildProfileCard(profile), 10);
+            }
+        }
+    }
+
+    private AccountProfile findProfile(long profileId) {
+        if (accountStore == null || profileId <= 0L) return null;
+        for (AccountProfile profile : accountStore.getAll()) {
+            if (profile.id == profileId) return profile;
+        }
+        return null;
+    }
+
+    private void openProfileTab(AccountProfile profile) {
+        tabController.open(profile.id, profile.displayName);
+        persistTabState();
+        refreshTabs();
+    }
+
+    private void selectProfileTab(long profileId) {
+        if (!tabController.select(profileId)) return;
+        persistTabState();
+        refreshTabs();
+        AccountProfile profile = findProfile(profileId);
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        boolean running = lane != null && sessionProcessManager.isProcessAlive(lane);
+        if (profile == null) {
+            closeProfileTab(profileId);
+        } else if (running && readySessionSurfaces.contains(profileId)
+                && attachedSessionSurfaces.contains(profileId)) {
+            applyActiveSurface();
+        } else {
+            launchProfile(profile);
+        }
+    }
+
+    private void closeProfileTab(long profileId) {
+        boolean wasActive = tabController.getActiveProfileId() == profileId;
+        if (!tabController.close(profileId)) return;
+        persistTabState();
+
+        attachedSessionSurfaces.remove(profileId);
+        resetSessionSurface(profileId);
+
+        Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId);
+        sendBroadcast(close);
+
+        refreshTabs();
+        if (wasActive) {
+            AccountProfile fallback = findProfile(tabController.getActiveProfileId());
+            if (fallback != null) launchProfile(fallback, false);
+        }
+    }
+
+    private SurfaceView getOrCreateSessionSurface(long profileId) {
+        SurfaceView existing = sessionSurfaces.get(profileId);
+        if (existing != null) return existing;
+        if (sessionSurfaceFrame == null) throw new IllegalStateException("Hub surface is not ready.");
+
+        SurfaceView view = new SurfaceView(this);
+        // The embedded SurfaceControlViewHost hierarchy needs the SurfaceView
+        // above its parent window to receive input events.
+        view.setZOrderOnTop(true);
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setVisibility(profileId == tabController.getActiveProfileId()
+                ? View.VISIBLE : View.INVISIBLE);
+        sessionSurfaces.put(profileId, view);
+        view.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                applyActiveSurface();
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                if (width > 0 && height > 0) {
+                    readySessionSurfaces.add(profileId);
+                    notifySessionResize(profileId, width, height);
+                    if (!attachedSessionSurfaces.contains(profileId)) {
+                        AccountProfile profile = findProfile(profileId);
+                        if (profile != null) launchProfile(profile, false);
+                    }
+                }
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                readySessionSurfaces.remove(profileId);
+            }
+        });
+        sessionSurfaceFrame.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return view;
+    }
+
+    private void resetSessionSurface(long profileId) {
+        SurfaceView old = sessionSurfaces.remove(profileId);
+        readySessionSurfaces.remove(profileId);
+        if (old != null && sessionSurfaceFrame != null) {
+            // Detaching this SurfaceView removes its child surface from the Hub
+            // hierarchy on API 30-35, where clearChildSurfacePackage is not public.
+            sessionSurfaceFrame.removeView(old);
+        }
+    }
+
+    private void notifySessionResize(long profileId, int width, int height) {
+        if (!attachedSessionSurfaces.contains(profileId) || width <= 0 || height <= 0) return;
+        Intent resize = new Intent(SessionSurfaceProtocol.ACTION_RESIZE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, width)
+                .putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, height);
+        sendBroadcast(resize);
+    }
+
+    private void applyActiveSurface() {
+        if (sessionSurfaceFrame == null) return;
+        long activeId = tabController.getActiveProfileId();
+        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
+            entry.getValue().setVisibility(entry.getKey() == activeId
+                    ? View.VISIBLE : View.INVISIBLE);
+        }
+    }
+
+    private boolean handleSurfaceMessage(Message message) {
+        if (message == null) return false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
+        Bundle data = message.getData();
+        long profileId = data.getLong(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
+        if (profileId <= 0L) return true;
+
+        if (message.what == SessionSurfaceProtocol.MSG_SURFACE_FAILED) {
+            Toast.makeText(this, "Unable to attach game surface: "
+                    + data.getString("error", "Unknown surface error"),
+                    Toast.LENGTH_LONG).show();
+            return true;
+        }
+        if (message.what != SessionSurfaceProtocol.MSG_SURFACE_READY) return false;
+
+        Object nextPackage = com.trg.j2mehub.runtime.SessionSurfaceCompat.readSurfacePackage(data);
+        SurfaceView targetSurface = sessionSurfaces.get(profileId);
+        if (nextPackage == null || targetSurface == null) {
+            if (nextPackage != null) com.trg.j2mehub.runtime.SessionSurfaceCompat.release(nextPackage);
+            Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                    .setPackage(getPackageName())
+                    .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId);
+            sendBroadcast(close);
+            return true;
+        }
+        com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
+        attachedSessionSurfaces.add(profileId);
+        if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
+
+        return true;
     }
 
     private String safeMessage(Throwable error) {
@@ -334,7 +658,7 @@ public final class MainActivity extends Activity {
                     }
                     accountStore.add(label, title, ign.getText().toString());
                     dialog.dismiss();
-                    renderScreen();
+                    refreshProfileCards();
                 }));
         dialog.show();
     }
@@ -384,7 +708,7 @@ public final class MainActivity extends Activity {
                     if (updated > 0) {
                         Toast.makeText(this, "JAR copied to private Game Vault.",
                                 Toast.LENGTH_SHORT).show();
-                        renderScreen();
+                        refreshProfileCards();
                     } else {
                         Toast.makeText(this, "Profile no longer exists; vault copy retained.",
                                 Toast.LENGTH_LONG).show();
@@ -415,8 +739,9 @@ public final class MainActivity extends Activity {
                         "' from this device? This does not delete the original JAR file.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove", (dialog, which) -> {
+                    closeProfileTab(profile.id);
                     accountStore.delete(profile.id);
-                    renderScreen();
+                    refreshProfileCards();
                 })
                 .show();
     }
