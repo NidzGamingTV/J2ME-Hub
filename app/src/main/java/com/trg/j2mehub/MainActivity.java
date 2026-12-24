@@ -237,8 +237,8 @@ public final class MainActivity extends Activity {
 
         Uri uri = data.getData();
         try {
-            int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            getContentResolver().takePersistableUriPermission(uri, flags);
+            getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException ignored) {
             // Some document providers grant a temporary read-only URI.
         }
