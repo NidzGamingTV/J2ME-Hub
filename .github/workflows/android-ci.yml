@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build integrated J2ME Hub Trial 1.1.1
+    name: Build J2ME Hub Trial 1.2.0 single-task surface tabs
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -61,7 +61,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.1.1-integrated-debug
+          name: J2ME-Hub-Trial-1.2.0-surface-tabs-debug
           path: engine/J2ME-Loader/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 30
