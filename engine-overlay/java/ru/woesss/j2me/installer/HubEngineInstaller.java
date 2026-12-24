@@ -62,7 +62,9 @@ public final class HubEngineInstaller {
                 throw new IOException("The selected JAR is older than the version already installed for this profile.");
             }
 
-            if (status == AppInstaller.STATUS_NEW || status == AppInstaller.STATUS_NEWEST) {
+            boolean newlyInstalled = status == AppInstaller.STATUS_NEW ||
+                    status == AppInstaller.STATUS_NEWEST;
+            if (newlyInstalled) {
                 Single.<Integer>create(installer::install)
                         .subscribeOn(Schedulers.io())
                         .blockingGet();
@@ -73,6 +75,21 @@ public final class HubEngineInstaller {
             AppItem item = installer.getExistsApp();
             if (item == null || item.getPathExt() == null) {
                 throw new IOException("J2ME engine did not return the installed game path.");
+            }
+
+            if (newlyInstalled) {
+                // AppInstaller queues its Room insert asynchronously. Wait for the
+                // per-profile catalogue row before closing the repository so a
+                // later launch can reuse the converted game instead of re-dexing it.
+                AppItem persisted = null;
+                for (int attempt = 0; attempt < 50 && persisted == null; attempt++) {
+                    persisted = repository.get(item.getTitle(), item.getAuthor());
+                    if (persisted == null) Thread.sleep(100L);
+                }
+                if (persisted == null) {
+                    throw new IOException("The converted JAR was written, but the profile game catalogue did not save it.");
+                }
+                item = persisted;
             }
 
             File configDir = new File(Config.getConfigsDir(), item.getPath());
