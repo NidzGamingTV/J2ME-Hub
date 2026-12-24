@@ -21,4 +21,20 @@ public final class SessionLeaseTokenTest {
         assertFalse(SessionLeaseToken.matches(202L, 101L, 7L, 7L));
         assertFalse(SessionLeaseToken.matches(101L, 101L, 0L, 0L));
     }
+
+    @Test
+    public void delaysReopenWhileThePreviouslyClosedWorkerIsStillAlive() {
+        assertTrue(SessionLeaseToken.shouldWaitForClosingWorker(
+                101L, 101L, true, false));
+    }
+
+    @Test
+    public void allowsReopenAfterExitOrWhenRecoveryWasRequested() {
+        assertFalse(SessionLeaseToken.shouldWaitForClosingWorker(
+                101L, 101L, false, false));
+        assertFalse(SessionLeaseToken.shouldWaitForClosingWorker(
+                101L, 101L, true, true));
+        assertFalse(SessionLeaseToken.shouldWaitForClosingWorker(
+                202L, 101L, true, false));
+    }
 }
