@@ -6,6 +6,7 @@ public final class SessionSurfaceProtocol {
 
     public static final String EXTRA_PROFILE_ID = "com.trg.j2mehub.PROFILE_ID";
     public static final String EXTRA_HOST_TOKEN = "com.trg.j2mehub.surface.HOST_TOKEN";
+    public static final String EXTRA_SURFACE_DATA = "com.trg.j2mehub.surface.DATA";
     public static final String EXTRA_CALLBACK = "com.trg.j2mehub.surface.CALLBACK";
     public static final String EXTRA_WIDTH = "com.trg.j2mehub.surface.WIDTH";
     public static final String EXTRA_HEIGHT = "com.trg.j2mehub.surface.HEIGHT";
