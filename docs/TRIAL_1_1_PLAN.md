@@ -11,6 +11,12 @@ Connect a real J2ME engine to the standalone J2ME Hub app without importing code
 
 J2ME Loader is pinned as a Git submodule at `engine/J2ME-Loader`, upstream commit `4c6da8438d9226973820b3de902f35efc225d952`. Its own build is validated separately by `.github/workflows/engine-candidate-ci.yml`. This engine-only APK is a baseline artifact, not a J2ME Hub release.
 
+## Implemented source changes
+
+- App-private Game Vault with JAR archive validation, SHA-256 content addressing, deduplication, and a 256 MB import cap.
+- Account database v2 additive migration storing private Game Vault metadata while retaining the existing URI.
+- Two-lane reservation pool with unit tests for duplicate assignment prevention, capacity limit, and release ownership.
+
 ## Planned work
 
 1. **Managed Game Vault:** import a JAR once into app-private storage, verify the archive, calculate SHA-256, deduplicate identical game files, and retain the source filename/content type. A profile links to an immutable Game Vault ID rather than depending only on a user-selected external URI.
