@@ -44,3 +44,20 @@ Date: 2026-12-24
 - Hub integrated build: pending the latest `Android CI` run for the updated overlay, Hub installer adapter, launch UI, and two session processes.
 - Concurrent launch, per-profile RMS and filesystem isolation, same-name resource separation, background continuity, and device RAM/CPU/thermal limits: not yet tested on a physical device.
 - The Hub Trial 1.1 package uses the side-by-side debug ID `com.trg.j2mehub.trial11` to avoid replacing the Trial 1.0 installation signed with a different ephemeral CI key.
+
+
+## Trial 1.1 — Integrated engine validation
+
+- GitHub Actions Android CI run #80: https://github.com/NidzGamingTV/J2ME-Hub/actions/runs/51543104878
+- Commit: `7bf09d44bfb08ee7840bc978a9cd11fbcb08b508`.
+- The integrated Android build, Hub unit tests, lint task, and Hub-owned lint gate passed.
+- User-provided screen recording of Trial 1.1 shows the game preparation toast: `J2ME engine did not return the installed game path.`
+- Root cause confirmed against the pinned upstream `AppInstaller`: for a new JAR, `getExistsApp()` remains null until `install()` creates the app record. Hub queried it too early.
+- Trial 1.1 device launch: failed. This is a real user-observed failure, not a passed test.
+
+## Trial 1.1.1 — Launch path ordering fix
+
+- Source fix commits move app-record lookup until after installer success, wait for Room persistence, and verify the installed game directory before starting the MIDlet.
+- App version is bumped to `0.2.1-trial1.1.1`.
+- Package ID is changed to `com.trg.j2mehub.trial111` to install alongside the earlier CI-signed Trial 1.1 APK without overwriting its local profile data.
+- GitHub Actions build, unit tests, lint, APK artifact, and physical-device game launch: pending.
