@@ -594,6 +594,7 @@ public final class MainActivity extends Activity {
 
     private boolean handleSurfaceMessage(Message message) {
         if (message == null) return false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
         Bundle data = message.getData();
         long profileId = data.getLong(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
         if (profileId <= 0L) return true;
