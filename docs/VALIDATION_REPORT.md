@@ -36,3 +36,11 @@ Date: 2026-12-24
 - Profile creation, persistence after force-stop/relaunch, profile removal, and JAR picker behavior on a physical device: awaiting user testing.
 - Emulator integration, MIDlet launch, simultaneous sessions, runtime isolation, and automation: not implemented in Trial 1.0.
 - No simultaneous-session capacity has been measured or claimed.
+
+
+## Trial 1.1 engine integration checks
+
+- J2ME Loader upstream candidate baseline: GitHub Actions engine workflow run #12 passed `:app:testOpenDebugUnitTest` and `:app:assembleOpenDebug`; artifact `J2ME-Loader-engine-baseline-open-debug` was uploaded.
+- Hub integrated build: pending the latest `Android CI` run for the updated overlay, Hub installer adapter, launch UI, and two session processes.
+- Concurrent launch, per-profile RMS and filesystem isolation, same-name resource separation, background continuity, and device RAM/CPU/thermal limits: not yet tested on a physical device.
+- The Hub Trial 1.1 package uses the side-by-side debug ID `com.trg.j2mehub.trial11` to avoid replacing the Trial 1.0 installation signed with a different ephemeral CI key.
