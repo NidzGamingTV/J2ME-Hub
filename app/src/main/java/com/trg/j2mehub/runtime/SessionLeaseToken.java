@@ -15,4 +15,16 @@ public final class SessionLeaseToken {
                 && currentGeneration > 0L
                 && currentGeneration == reportedGeneration;
     }
+
+    public static boolean shouldWaitForClosingWorker(
+            long laneProfileId,
+            long requestedProfileId,
+            boolean workerProcessAlive,
+            boolean recoveryRequested
+    ) {
+        return laneProfileId > 0L
+                && laneProfileId == requestedProfileId
+                && workerProcessAlive
+                && !recoveryRequested;
+    }
 }
