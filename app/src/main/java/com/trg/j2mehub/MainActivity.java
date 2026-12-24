@@ -471,35 +471,6 @@ public final class MainActivity extends Activity {
         } catch (Exception ignored) {
             tabController.closeAll();
         }
-        migrateLegacyTabRecovery(prefs);
-    }
-
-    /**
-     * Trial 1.2.0 already persisted open tabs and their profile-scoped storage,
-     * but did not have the recovery registry. Migrate the active and most
-     * recently opened JAR-backed tabs once, without changing the app ID or
-     * moving the existing Game Vault/session directories.
-     */
-    private void migrateLegacyTabRecovery(android.content.SharedPreferences prefs) {
-        final String migrationKey = "trial_1_2_1_recovery_migrated";
-        if (prefs.getBoolean(migrationKey, false)) return;
-
-        HashSet<Long> selected = new HashSet<>();
-        long activeId = prefs.getLong(ACTIVE_TAB_KEY, 0L);
-        if (activeId > 0L) {
-            AccountProfile active = findProfile(activeId);
-            if (active != null && active.hasPrivateJarCopy()) selected.add(activeId);
-        }
-
-        List<GameTab> tabs = tabController.getTabs();
-        for (int i = tabs.size() - 1; i >= 0 && selected.size() < 2; i--) {
-            long profileId = tabs.get(i).getProfileId();
-            AccountProfile profile = findProfile(profileId);
-            if (profile != null && profile.hasPrivateJarCopy()) selected.add(profileId);
-        }
-
-        for (Long profileId : selected) sessionRecoveryStore.markRunning(profileId);
-        prefs.edit().putBoolean(migrationKey, true).apply();
     }
 
     private void persistTabState() {
