@@ -210,20 +210,20 @@ def patch_runtime() -> None:
     )
     activity = replace_once(
         activity,
-        "\\t\\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);",
-        "\\t\\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);\\n\\t\\tif (!javax.microedition.shell.HubSurfaceHost.attach(this, view)) {\\n\\t\\t\\tfinish();\\n\\t\\t\\treturn;\\n\\t\\t}",
+        "\t\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);",
+        "\t\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);\n\t\tif (!HubSurfaceHost.attach(this, view)) {\n\t\t\tfinish();\n\t\t\treturn;\n\t\t}",
         "attach MIDlet view to the Hub surface",
     )
     activity = replace_once(
         activity,
-        "\\t@Override\\n\\tpublic void onPause() {",
-        "\\t@Override\\n\\tprotected void onNewIntent(Intent intent) {\\n\\t\\tsuper.onNewIntent(intent);\\n\\t\\tsetIntent(intent);\\n\\t\\tif (binding != null && intent.hasExtra(\\"com.trg.j2mehub.surface.HOST_TOKEN\\")) {\\n\\t\\t\\tjavax.microedition.shell.HubSurfaceHost.attach(this, binding.getRoot());\\n\\t\\t}\\n\\t}\\n\\n\\t@Override\\n\\tpublic void onPause() {",
+        "\t@Override\n\tpublic void onPause() {",
+        "\t@Override\n\tprotected void onNewIntent(Intent intent) {\n\t\tsuper.onNewIntent(intent);\n\t\tsetIntent(intent);\n\t\tif (binding != null && intent.hasExtra(\"com.trg.j2mehub.surface.HOST_TOKEN\")) {\n\t\t\tHubSurfaceHost.attach(this, binding.getRoot());\n\t\t}\n\t}\n\n\t@Override\n\tpublic void onPause() {",
         "reattach worker surface on Hub recreation",
     )
     activity = replace_once(
         activity,
-        "\\tprotected void onDestroy() {\\n\\t\\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
-        "\\tprotected void onDestroy() {\\n\\t\\tjavax.microedition.shell.HubSurfaceHost.release(this);\\n\\t\\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
+        "\tprotected void onDestroy() {\n\t\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
+        "\tprotected void onDestroy() {\n\t\tHubSurfaceHost.release(this);\n\t\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
         "release worker surface",
     )
     activity = replace_once(
@@ -234,7 +234,6 @@ def patch_runtime() -> None:
         "Hub instant-switch keep-alive behavior",
     )
     activity_path.write_text(activity, encoding="utf-8")
-
 
 def verify() -> None:
     result = subprocess.run(
