@@ -50,6 +50,9 @@ jobs:
             :app:lintOpenDebug \
             :app:assembleOpenDebug
 
+      - name: Check Hub-owned source lint errors
+        run: python3 tools/check_hub_lint.py engine/J2ME-Loader/app/build/reports/lint-results-openDebug.xml
+
       - name: Upload integrated J2ME Hub APK
         if: success()
         uses: actions/upload-artifact@v4
