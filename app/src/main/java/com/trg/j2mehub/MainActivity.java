@@ -149,6 +149,7 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame = new FrameLayout(this);
         sessionSurfaceFrame.setBackgroundColor(Color.BLACK);
         sessionSurfaceFrame.setMinimumHeight(dp(340));
+        addTop(root, sessionSurfaceFrame, 10);
         addTop(root, buildEngineCard(), 18);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
@@ -470,7 +471,8 @@ public final class MainActivity extends Activity {
         boolean running = lane != null && sessionProcessManager.isProcessAlive(lane);
         if (profile == null) {
             closeProfileTab(profileId);
-        } else if (running && sessionSurfaces.containsKey(profileId)) {
+        } else if (running && readySessionSurfaces.contains(profileId)
+                && attachedSessionSurfaces.contains(profileId)) {
             applyActiveSurface();
         } else {
             launchProfile(profile);
@@ -592,10 +594,6 @@ public final class MainActivity extends Activity {
         attachedSessionSurfaces.add(profileId);
         if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
 
-        Intent hubIntent = new Intent(this, MainActivity.class);
-        hubIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        startActivity(hubIntent);
         return true;
     }
 
