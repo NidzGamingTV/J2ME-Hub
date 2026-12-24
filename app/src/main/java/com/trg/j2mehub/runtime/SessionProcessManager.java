@@ -16,6 +16,7 @@ public final class SessionProcessManager {
     public static final String EXTRA_SESSION_ROOT = "com.trg.j2mehub.SESSION_ROOT";
     public static final String EXTRA_KEEP_ALIVE = "com.trg.j2mehub.KEEP_ALIVE";
     public static final String EXTRA_LANE = "com.trg.j2mehub.LANE";
+    public static final String EXTRA_SESSION_GENERATION = "com.trg.j2mehub.SESSION_GENERATION";
     public static final String ACTION_SESSION_EXITED = "com.trg.j2mehub.SESSION_EXITED";
 
     private static final String PREFS = "session_process_registry_v1";
@@ -43,9 +44,12 @@ public final class SessionProcessManager {
         }
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
             if (getProfile(lane) == 0L) {
+                long previousGeneration = preferences.getLong(generationKey(lane), 0L);
+                long generation = previousGeneration == Long.MAX_VALUE ? 1L : previousGeneration + 1L;
                 preferences.edit()
                         .putLong(profileKey(lane), profileId)
                         .putLong(timeKey(lane), System.currentTimeMillis())
+                        .putLong(generationKey(lane), generation)
                         .apply();
                 return lane;
             }
@@ -59,6 +63,11 @@ public final class SessionProcessManager {
             if (getProfile(lane) == profileId) return lane;
         }
         return null;
+    }
+
+    public synchronized long getGeneration(SessionLanePool.Lane lane, long profileId) {
+        if (lane == null || profileId <= 0L || getProfile(lane) != profileId) return 0L;
+        return preferences.getLong(generationKey(lane), 0L);
     }
 
     public synchronized void release(SessionLanePool.Lane lane, long profileId) {
@@ -79,7 +88,8 @@ public final class SessionProcessManager {
         }
     }
 
-    public static void releaseFromExitBroadcast(Context context, String laneName, long profileId) {
+    public static void releaseFromExitBroadcast(
+            Context context, String laneName, long profileId, long generation) {
         if (context == null || profileId <= 0L) return;
         final SessionLanePool.Lane lane;
         try {
@@ -90,7 +100,10 @@ public final class SessionProcessManager {
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String key = profileKey(lane);
-        if (prefs.getLong(key, 0L) == profileId) {
+        long currentProfileId = prefs.getLong(key, 0L);
+        long currentGeneration = prefs.getLong(generationKey(lane), 0L);
+        if (SessionLeaseToken.matches(currentProfileId, profileId,
+                currentGeneration, generation)) {
             prefs.edit().remove(key).remove(timeKey(lane)).apply();
             SessionRecoveryStore.markStopped(context, profileId);
         }
@@ -128,5 +141,9 @@ public final class SessionProcessManager {
 
     private static String timeKey(SessionLanePool.Lane lane) {
         return "assigned_at_" + lane.name();
+    }
+
+    private static String generationKey(SessionLanePool.Lane lane) {
+        return "generation_" + lane.name();
     }
 }
