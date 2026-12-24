@@ -30,6 +30,14 @@ The Trial 1.0 APK was signed by the ephemeral GitHub runner debug key. A fresh G
 5. **Isolation tests:** launch two different profiles/JARs, verify no same-name resource crossover, verify RMS and filesystem privacy, close one lane without killing the other, and measure process RAM/CPU/thermal behavior.
 6. **Measured capacity:** only after the two-lane tests pass, consider adding more fixed process lanes. Saved profiles remain unlimited; no 50-session live concurrency claim is made.
 
+## Current implementation status
+
+- The source now wires the pinned J2ME Loader module into the Hub APK at build time.
+- The Hub has a profile Launch/Resume action that converts the private Game Vault JAR inside a profile-specific session root.
+- Two separate process components are declared and selected by a persisted lane manager.
+- The build overlay adds a profile-specific Config root and an app-switch keep-alive path.
+- No two-account device test has yet been passed. The current CI result must be read before the integrated APK is released.
+
 ## Acceptance criteria
 
 - The Hub stores multiple imported JARs without requiring the original external file to remain accessible.
