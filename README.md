@@ -34,7 +34,7 @@ No claim is made that 50+ sessions can run simultaneously. The saved-profile cou
 
 ## Project separation
 
-J2ME Hub is its own application and codebase. It is not based on J2ME ARMAGEDDON or RoleDeck. No code, patches, workflows, branding, or build history from those apps are included. The J2ME Loader upstream repository may be evaluated as a separate open-source engine option; no source files from it are included in this trial.
+J2ME Hub is its own application and codebase. It is not based on J2ME ARMAGEDDON or RoleDeck. No code, patches, workflows, branding, or build history from those apps are included. A separately pinned J2ME Loader upstream submodule is used as an engine candidate in Trial 1.1. It is not yet integrated into the J2ME Hub application; see `docs/ENGINE_INTEGRATION_SPIKE.md`. No code, patches, workflows, branding, or build history from J2ME ARMAGEDDON or RoleDeck are included.
 
 ## Build
 
@@ -45,6 +45,10 @@ gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 Debug APK: `app/build/outputs/apk/debug/`.
+
+## Engine candidate (Trial 1.1)
+
+The upstream J2ME Loader source is pinned as a Git submodule at `engine/J2ME-Loader`, commit `4c6da8438d9226973820b3de902f35efc225d952`. The `J2ME Engine Candidate CI` workflow checks its independent build. That candidate APK is not the J2ME Hub app and does not prove multi-session support.
 
 ## Repository workflow
 
