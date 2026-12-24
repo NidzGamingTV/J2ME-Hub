@@ -20,6 +20,14 @@ J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game 
 - Create, list, and remove profiles.
 - Attach a JAR file to a specific profile using Android's Storage Access Framework.
 - Explicit emulator-engine bridge boundary. The app does not pretend that game execution is already available.
+
+## Trial 1.1 progress
+
+- A selected JAR is copied into app-private `files/game-vault/` storage after archive validation.
+- The Game Vault computes SHA-256 and deduplicates identical JAR contents.
+- Account database schema v2 adds hash, private path, display filename, and byte size while preserving existing profile records and external JAR URI fields.
+- A two-lane reservation allocator and JVM tests are added. This only reserves future process slots; it does not launch or run MIDlets.
+- A pinned J2ME Loader source submodule and a separate engine-baseline workflow are present. The engine build has not yet passed.
 - JVM unit tests and GitHub Actions build workflow.
 
 ## Not yet implemented
