@@ -30,7 +30,9 @@ public final class HubSurfaceHost {
 
     public static boolean attach(Activity activity, View root) {
         Intent intent = activity.getIntent();
-        IBinder hostToken = intent.getIBinderExtra(SessionSurfaceProtocol.EXTRA_HOST_TOKEN);
+        Bundle surfaceData = intent.getBundleExtra(SessionSurfaceProtocol.EXTRA_SURFACE_DATA);
+        IBinder hostToken = surfaceData == null ? null
+                : surfaceData.getBinder(SessionSurfaceProtocol.EXTRA_HOST_TOKEN);
         Messenger callback = intent.getParcelableExtra(SessionSurfaceProtocol.EXTRA_CALLBACK);
         if (hostToken == null || callback == null) return true;
 
