@@ -1,23 +1,54 @@
 package javax.microedition.shell;
 
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
 
-import com.trg.j2mehub.runtime.SessionProcessManager;
+import androidx.core.content.ContextCompat;
 
-/** Isolated Android process lane for the first live J2ME session. */
+import com.trg.j2mehub.runtime.SessionProcessManager;
+import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
+
+/** Isolated J2ME worker hosted as a transparent Activity inside the Hub task. */
 public final class SessionOneActivity extends MicroActivity {
     private long hubProfileId;
+    private boolean closeReceiverRegistered;
+
+    private final BroadcastReceiver closeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null
+                    || !SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) return;
+            long requestedId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
+            if (requestedId == hubProfileId) finish();
+        }
+    };
 
     @Override
     public void onCreate(Bundle state) {
         hubProfileId = getIntent().getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, 0L);
+        IntentFilter filter = new IntentFilter(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
+        ContextCompat.registerReceiver(this, closeReceiver, filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED);
+        closeReceiverRegistered = true;
         super.onCreate(state);
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        hubProfileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
+    }
+
+    @Override
     protected void onDestroy() {
+        if (closeReceiverRegistered) {
+            unregisterReceiver(closeReceiver);
+            closeReceiverRegistered = false;
+        }
         notifyHubSessionExited();
         super.onDestroy();
     }
