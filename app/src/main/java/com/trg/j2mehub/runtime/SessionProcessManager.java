@@ -92,6 +92,7 @@ public final class SessionProcessManager {
         String key = profileKey(lane);
         if (prefs.getLong(key, 0L) == profileId) {
             prefs.edit().remove(key).remove(timeKey(lane)).apply();
+            SessionRecoveryStore.markStopped(context, profileId);
         }
     }
 
