@@ -10,11 +10,13 @@ import android.os.Bundle;
 import androidx.core.content.ContextCompat;
 
 import com.trg.j2mehub.runtime.SessionProcessManager;
+import com.trg.j2mehub.runtime.SessionLeaseToken;
 import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
 
 /** Isolated J2ME worker hosted as a transparent Activity inside the Hub task. */
 public final class SessionTwoActivity extends MicroActivity {
     private long hubProfileId;
+    private long hubSessionGeneration;
     private boolean closeReceiverRegistered;
 
     private final BroadcastReceiver closeReceiver = new BroadcastReceiver() {
@@ -22,7 +24,10 @@ public final class SessionTwoActivity extends MicroActivity {
         public void onReceive(Context context, Intent intent) {
             if (intent == null) return;
             long requestedId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
-            if (requestedId != hubProfileId) return;
+            long requestedGeneration = intent.getLongExtra(
+                    SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
+            if (!SessionLeaseToken.matches(hubProfileId, requestedId,
+                    hubSessionGeneration, requestedGeneration)) return;
             if (SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) {
                 finish();
             } else if (SessionSurfaceProtocol.ACTION_RESIZE_SESSION.equals(intent.getAction())) {
@@ -36,6 +41,8 @@ public final class SessionTwoActivity extends MicroActivity {
     @Override
     public void onCreate(Bundle state) {
         hubProfileId = getIntent().getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, 0L);
+        hubSessionGeneration = getIntent().getLongExtra(
+                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
         IntentFilter filter = new IntentFilter();
         filter.addAction(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
         filter.addAction(SessionSurfaceProtocol.ACTION_RESIZE_SESSION);
@@ -49,6 +56,8 @@ public final class SessionTwoActivity extends MicroActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         hubProfileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
+        hubSessionGeneration = intent.getLongExtra(
+                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
     }
 
     @Override
@@ -70,6 +79,7 @@ public final class SessionTwoActivity extends MicroActivity {
                 "com.trg.j2mehub.runtime.SessionExitedReceiver"));
         exited.putExtra(SessionProcessManager.EXTRA_LANE, "SECONDARY");
         exited.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
+        exited.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
         sendBroadcast(exited);
     }
 }

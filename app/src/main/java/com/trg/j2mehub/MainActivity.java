@@ -34,11 +34,14 @@ import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
+import com.trg.j2mehub.runtime.SessionLeaseToken;
 import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
 import com.trg.j2mehub.ui.tabs.AccountTabStrip;
 import com.trg.j2mehub.ui.tabs.GameTab;
 import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
+import com.trg.j2mehub.runtime.SessionRecoveryStore;
+import com.trg.j2mehub.runtime.SessionStorageLayout;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
 
@@ -71,6 +74,7 @@ public final class MainActivity extends Activity {
     private J2meEngineBridge engineBridge;
     private long jarTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
+    private SessionRecoveryStore sessionRecoveryStore;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -94,6 +98,7 @@ public final class MainActivity extends Activity {
         accountStore = new AccountStore(this);
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
+        sessionRecoveryStore = new SessionRecoveryStore(this);
         restoreTabState();
         renderScreen();
     }
@@ -103,6 +108,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
+        recoverOpenSessions();
     }
 
     @Override
@@ -127,7 +133,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("SINGLE HUB  ·  MULTI-ACCOUNT TABS  ·  TRIAL 1.2.0", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  MULTI-ACCOUNT TABS  ·  TRIAL 1.2.1", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
@@ -289,10 +295,25 @@ public final class MainActivity extends Activity {
             refreshTabs();
         }
         if (!profile.hasPrivateJarCopy()) {
+            sessionRecoveryStore.markStopped(profile.id);
             Toast.makeText(this, "Attach a JAR to this profile before launching the game.",
                     Toast.LENGTH_LONG).show();
             return;
         }
+        SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
+        boolean assignedProcessAlive = assignedLane != null
+                && sessionProcessManager.isProcessAlive(assignedLane);
+        if (SessionLeaseToken.shouldWaitForClosingWorker(
+                assignedLane == null ? 0L : profile.id,
+                profile.id,
+                assignedProcessAlive,
+                sessionRecoveryStore.shouldRecover(profile.id))) {
+            Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        sessionRecoveryStore.markRunning(profile.id);
         SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
         if (!readySessionSurfaces.contains(profile.id)
                 || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
@@ -335,13 +356,25 @@ public final class MainActivity extends Activity {
         try {
             lane = sessionProcessManager.acquire(profile.id);
         } catch (Exception error) {
+            sessionRecoveryStore.markStopped(profile.id);
             synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
             Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
             return;
         }
+        final long sessionGeneration = sessionProcessManager.getGeneration(lane, profile.id);
 
         File jarFile = new File(profile.jarFilePath);
-        File sessionRoot = new File(getFilesDir(), "sessions/profile_" + profile.id);
+        final File sessionRoot;
+        try {
+            sessionRoot = SessionStorageLayout.ensureProfileRoot(getFilesDir(), profile.id);
+        } catch (Exception error) {
+            sessionRecoveryStore.markStopped(profile.id);
+            sessionProcessManager.release(lane, profile.id);
+            synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+            Toast.makeText(this, "Session storage preparation failed: " + safeMessage(error),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         Toast.makeText(this, "Preparing " + profile.displayName + " in " + lane.name() + " lane...",
                 Toast.LENGTH_SHORT).show();
 
@@ -352,8 +385,11 @@ public final class MainActivity extends Activity {
 
                 mainHandler.post(() -> {
                     try {
-                        if (isFinishing() || isDestroyed()) {
+                        if (isFinishing() || isDestroyed()
+                                || !tabController.isOpen(profile.id)
+                                || !sessionRecoveryStore.shouldRecover(profile.id)) {
                             if (!alreadyRunning) sessionProcessManager.release(lane, profile.id);
+                            sessionRecoveryStore.markStopped(profile.id);
                             return;
                         }
 
@@ -367,6 +403,7 @@ public final class MainActivity extends Activity {
                         }
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
+                        intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
@@ -382,6 +419,7 @@ public final class MainActivity extends Activity {
                     } catch (Exception error) {
                         if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
                             sessionProcessManager.release(lane, profile.id);
+                            sessionRecoveryStore.markStopped(profile.id);
                         }
                         Toast.makeText(MainActivity.this,
                                 "Unable to start this session: " + safeMessage(error),
@@ -395,6 +433,7 @@ public final class MainActivity extends Activity {
             } catch (Exception error) {
                 if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
                     sessionProcessManager.release(lane, profile.id);
+                    sessionRecoveryStore.markStopped(profile.id);
                 }
                 mainHandler.post(() -> {
                     synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
@@ -405,6 +444,29 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void recoverOpenSessions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                || sessionRecoveryStore == null || accountStore == null) return;
+
+        for (Long profileId : sessionRecoveryStore.getRecoverableProfiles()) {
+            AccountProfile profile = findProfile(profileId);
+            if (profile == null || !profile.hasPrivateJarCopy()) {
+                sessionRecoveryStore.markStopped(profileId);
+                continue;
+            }
+            if (!tabController.isOpen(profileId)) {
+                tabController.open(profile.id, profile.displayName);
+                persistTabState();
+                refreshTabs();
+            }
+
+            SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+            boolean processAlive = lane != null && sessionProcessManager.isProcessAlive(lane);
+            if (processAlive && attachedSessionSurfaces.contains(profileId)) continue;
+            launchProfile(profile, false);
+        }
     }
 
     private void restoreTabState() {
@@ -507,11 +569,16 @@ public final class MainActivity extends Activity {
         persistTabState();
 
         attachedSessionSurfaces.remove(profileId);
+        sessionRecoveryStore.markStopped(profileId);
         resetSessionSurface(profileId);
 
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        long generation = lane == null ? 0L
+                : sessionProcessManager.getGeneration(lane, profileId);
         Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
                 .setPackage(getPackageName())
-                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId);
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
         sendBroadcast(close);
 
         refreshTabs();
@@ -546,7 +613,8 @@ public final class MainActivity extends Activity {
                 if (width > 0 && height > 0) {
                     readySessionSurfaces.add(profileId);
                     notifySessionResize(profileId, width, height);
-                    if (!attachedSessionSurfaces.contains(profileId)) {
+                    if (!attachedSessionSurfaces.contains(profileId)
+                            && sessionRecoveryStore.shouldRecover(profileId)) {
                         AccountProfile profile = findProfile(profileId);
                         if (profile != null) launchProfile(profile, false);
                     }
@@ -575,9 +643,14 @@ public final class MainActivity extends Activity {
 
     private void notifySessionResize(long profileId, int width, int height) {
         if (!attachedSessionSurfaces.contains(profileId) || width <= 0 || height <= 0) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null) return;
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        if (generation <= 0L) return;
         Intent resize = new Intent(SessionSurfaceProtocol.ACTION_RESIZE_SESSION)
                 .setPackage(getPackageName())
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, width)
                 .putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, height);
         sendBroadcast(resize);
@@ -618,6 +691,7 @@ public final class MainActivity extends Activity {
             return true;
         }
         com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
+        sessionRecoveryStore.markRunning(profileId);
         attachedSessionSurfaces.add(profileId);
         if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
 
