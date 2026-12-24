@@ -58,11 +58,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 3", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 4", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.2.1-trial1.1.1"',
+        '        versionName = "0.2.2-trial1.2.0"',
         "Hub version name",
     )
     text = replace_once(
@@ -78,10 +78,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial111"',
+        '            applicationIdSuffix = ".trial12"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.1.1", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.2.0", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -132,10 +132,9 @@ def patch_manifest() -> None:
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
-            launchMode="singleInstance",
-            taskAffinity="${applicationId}.session" + lane.lower(),
+            launchMode="standard",
             label="@string/session_one_label" if lane == "One" else "@string/session_two_label",
-            theme="@style/AppTheme.NoActionBar",
+            theme="@style/AppTheme.SessionHost",
             configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
             process=process,
         )
@@ -153,6 +152,29 @@ def patch_manifest() -> None:
         })
 
     tree.write(path, encoding="utf-8", xml_declaration=True)
+
+    # The Hub is the sole task root. Session workers remain process-isolated,
+    # but join the Hub task and export their MIDlet view through a surface.
+    checked_app = ET.parse(path).getroot().find("application")
+    if checked_app is None:
+        raise RuntimeError("Patched manifest has no application element.")
+    activities = {
+        node.attrib.get(ANDROID + "name"): node
+        for node in checked_app.findall("activity")
+    }
+    hub = activities.get("com.trg.j2mehub.MainActivity")
+    if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
+        raise RuntimeError("Hub must remain the singleTask root Activity.")
+    for lane in ("One", "Two"):
+        worker = activities.get(f"javax.microedition.shell.Session{lane}Activity")
+        if worker is None:
+            raise RuntimeError(f"Session{lane}Activity is missing.")
+        if worker.attrib.get(ANDROID + "launchMode") != "standard":
+            raise RuntimeError(f"Session{lane}Activity must join the Hub task.")
+        if ANDROID + "taskAffinity" in worker.attrib:
+            raise RuntimeError(f"Session{lane}Activity must not create a separate task.")
+        if worker.attrib.get(ANDROID + "process") != f":hub_session_{lane.lower()}":
+            raise RuntimeError(f"Session{lane}Activity lost its isolated worker process.")
 
 
 def patch_runtime() -> None:
@@ -185,6 +207,24 @@ def patch_runtime() -> None:
 \t\t\tConfig.setSessionRoot(hubSessionRoot);
 \t\t}}''',
         "per-session root initialization",
+    )
+    activity = replace_once(
+        activity,
+        "\\t\\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);",
+        "\\t\\tinputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);\\n\\t\\tif (!javax.microedition.shell.HubSurfaceHost.attach(this, view)) {\\n\\t\\t\\tfinish();\\n\\t\\t\\treturn;\\n\\t\\t}",
+        "attach MIDlet view to the Hub surface",
+    )
+    activity = replace_once(
+        activity,
+        "\\t@Override\\n\\tpublic void onPause() {",
+        "\\t@Override\\n\\tprotected void onNewIntent(Intent intent) {\\n\\t\\tsuper.onNewIntent(intent);\\n\\t\\tsetIntent(intent);\\n\\t\\tif (binding != null && intent.hasExtra(\\"com.trg.j2mehub.surface.HOST_TOKEN\\")) {\\n\\t\\t\\tjavax.microedition.shell.HubSurfaceHost.attach(this, binding.getRoot());\\n\\t\\t}\\n\\t}\\n\\n\\t@Override\\n\\tpublic void onPause() {",
+        "reattach worker surface on Hub recreation",
+    )
+    activity = replace_once(
+        activity,
+        "\\tprotected void onDestroy() {\\n\\t\\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
+        "\\tprotected void onDestroy() {\\n\\t\\tjavax.microedition.shell.HubSurfaceHost.release(this);\\n\\t\\t// Stop the MIDlet thread explicitly (fixes stuck audio)",
+        "release worker surface",
     )
     activity = replace_once(
         activity,
