@@ -75,13 +75,14 @@ public final class MainActivity extends Activity {
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final GameTabController tabController = new GameTabController();
-    private final Map<Long, Object> sessionSurfaces = new HashMap<>();
+    private final Map<Long, SurfaceView> sessionSurfaces = new HashMap<>();
+    private final Set<Long> readySessionSurfaces = new HashSet<>();
+    private final Set<Long> attachedSessionSurfaces = new HashSet<>();
     private AccountTabStrip tabStrip;
     private SurfaceView sessionSurface;
     private FrameLayout sessionSurfaceFrame;
     private LinearLayout profileCardsContainer;
     private TextView profileCountView;
-    private boolean sessionSurfaceReady;
     private long pendingProfileId;
     private final Messenger surfaceMessenger = new Messenger(
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
@@ -148,43 +149,6 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame = new FrameLayout(this);
         sessionSurfaceFrame.setBackgroundColor(Color.BLACK);
         sessionSurfaceFrame.setMinimumHeight(dp(340));
-        sessionSurface = new SurfaceView(this);
-        sessionSurface.setFocusable(true);
-        sessionSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override
-            public void surfaceCreated(SurfaceHolder holder) {
-                sessionSurfaceReady = true;
-                if (pendingProfileId > 0L) {
-                    AccountProfile pending = findProfile(pendingProfileId);
-                    pendingProfileId = 0L;
-                    if (pending != null) launchProfile(pending);
-                } else {
-                    applyActiveSurface();
-                    long activeId = tabController.getActiveProfileId();
-                    SessionLanePool.Lane activeLane = activeId > 0L
-                            ? sessionProcessManager.findLane(activeId) : null;
-                    if (activeLane != null && sessionProcessManager.isProcessAlive(activeLane)
-                            && !sessionSurfaces.containsKey(activeId)) {
-                        AccountProfile active = findProfile(activeId);
-                        if (active != null) launchProfile(active);
-                    }
-                }
-            }
-
-            @Override
-            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                sessionSurfaceReady = width > 0 && height > 0;
-            }
-
-            @Override
-            public void surfaceDestroyed(SurfaceHolder holder) {
-                sessionSurfaceReady = false;
-            }
-        });
-        sessionSurfaceFrame.addView(sessionSurface, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        addTop(root, sessionSurfaceFrame, 10);
-
         addTop(root, buildEngineCard(), 18);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
@@ -310,7 +274,9 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (sessionSurface == null || !sessionSurfaceReady) {
+        SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
+        if (!readySessionSurfaces.contains(profile.id)
+                || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
             pendingProfileId = profile.id;
             Toast.makeText(this, "Preparing the Hub game surface...",
                     Toast.LENGTH_SHORT).show();
@@ -319,9 +285,18 @@ public final class MainActivity extends Activity {
 
         SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
         if (existingLane != null && sessionProcessManager.isProcessAlive(existingLane)
-                && sessionSurfaces.containsKey(profile.id)) {
+                && attachedSessionSurfaces.contains(profile.id)) {
             applyActiveSurface();
             return;
+        }
+        if (existingLane == null || !sessionProcessManager.isProcessAlive(existingLane)) {
+            attachedSessionSurfaces.remove(profile.id);
+            resetSessionSurface(profile.id);
+            profileSurface = getOrCreateSessionSurface(profile.id);
+            if (!readySessionSurfaces.contains(profile.id)) {
+                pendingProfileId = profile.id;
+                return;
+            }
         }
 
         synchronized (launchesInProgress) {
@@ -375,12 +350,11 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_HOST_TOKEN,
-                                com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(sessionSurface));
+                                com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface));
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_CALLBACK, surfaceMessenger);
-                        intent.putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, sessionSurface.getWidth());
-                        intent.putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, sessionSurface.getHeight());
-                        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                        if (alreadyRunning) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, profileSurface.getWidth());
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, profileSurface.getHeight());
+                        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                         startActivity(intent);
                     } catch (Exception error) {
                         if (!alreadyRunning && !sessionProcessManager.isProcessAlive(lane)) {
@@ -508,13 +482,8 @@ public final class MainActivity extends Activity {
         if (!tabController.close(profileId)) return;
         persistTabState();
 
-        Object oldPackage = sessionSurfaces.remove(profileId);
-        if (wasActive && sessionSurface != null && sessionSurfaceReady) {
-            com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(sessionSurface, null);
-        }
-        if (oldPackage != null) {
-            com.trg.j2mehub.runtime.SessionSurfaceCompat.release(oldPackage);
-        }
+        attachedSessionSurfaces.remove(profileId);
+        resetSessionSurface(profileId);
 
         Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
                 .setPackage(getPackageName())
@@ -528,11 +497,71 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private SurfaceView getOrCreateSessionSurface(long profileId) {
+        SurfaceView existing = sessionSurfaces.get(profileId);
+        if (existing != null) return existing;
+        if (sessionSurfaceFrame == null) throw new IllegalStateException("Hub surface is not ready.");
+
+        SurfaceView view = new SurfaceView(this);
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setVisibility(profileId == tabController.getActiveProfileId()
+                ? View.VISIBLE : View.INVISIBLE);
+        sessionSurfaces.put(profileId, view);
+        sessionSurfaceFrame.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                readySessionSurfaces.add(profileId);
+                if (pendingProfileId == profileId) {
+                    pendingProfileId = 0L;
+                    AccountProfile pending = findProfile(profileId);
+                    if (pending != null) launchProfile(pending);
+                } else {
+                    applyActiveSurface();
+                }
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                if (width > 0 && height > 0) {
+                    readySessionSurfaces.add(profileId);
+                    notifySessionResize(profileId, width, height);
+                }
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                readySessionSurfaces.remove(profileId);
+            }
+        });
+        return view;
+    }
+
+    private void resetSessionSurface(long profileId) {
+        SurfaceView old = sessionSurfaces.remove(profileId);
+        readySessionSurfaces.remove(profileId);
+        if (old != null && sessionSurfaceFrame != null) sessionSurfaceFrame.removeView(old);
+    }
+
+    private void notifySessionResize(long profileId, int width, int height) {
+        if (!attachedSessionSurfaces.contains(profileId) || width <= 0 || height <= 0) return;
+        Intent resize = new Intent(SessionSurfaceProtocol.ACTION_RESIZE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, width)
+                .putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, height);
+        sendBroadcast(resize);
+    }
+
     private void applyActiveSurface() {
-        if (!sessionSurfaceReady || sessionSurface == null
-                || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
-        Object activePackage = sessionSurfaces.get(tabController.getActiveProfileId());
-        com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(sessionSurface, activePackage);
+        if (sessionSurfaceFrame == null) return;
+        long activeId = tabController.getActiveProfileId();
+        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
+            entry.getValue().setVisibility(entry.getKey() == activeId
+                    ? View.VISIBLE : View.INVISIBLE);
+        }
     }
 
     private boolean handleSurfaceMessage(Message message) {
@@ -550,12 +579,18 @@ public final class MainActivity extends Activity {
         if (message.what != SessionSurfaceProtocol.MSG_SURFACE_READY) return false;
 
         Object nextPackage = com.trg.j2mehub.runtime.SessionSurfaceCompat.readSurfacePackage(data);
-        if (nextPackage == null) return true;
-        Object previousPackage = sessionSurfaces.put(profileId, nextPackage);
-        if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
-        if (previousPackage != null && previousPackage != nextPackage) {
-            com.trg.j2mehub.runtime.SessionSurfaceCompat.release(previousPackage);
+        SurfaceView targetSurface = sessionSurfaces.get(profileId);
+        if (nextPackage == null || targetSurface == null) {
+            if (nextPackage != null) com.trg.j2mehub.runtime.SessionSurfaceCompat.release(nextPackage);
+            Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                    .setPackage(getPackageName())
+                    .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId);
+            sendBroadcast(close);
+            return true;
         }
+        com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
+        attachedSessionSurfaces.add(profileId);
+        if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
 
         Intent hubIntent = new Intent(this, MainActivity.class);
         hubIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
