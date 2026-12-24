@@ -5,13 +5,33 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Reserves one profile per planned isolated runtime process lane.
- * This is an allocator only; it does not launch Android processes or MIDlets.
+ * Reserves one profile per isolated worker-process slot.
+ * Slots are allocated dynamically and independently from saved-account count.
  */
 public final class SessionLanePool {
     public enum Lane {
-        PRIMARY,
-        SECONDARY
+        PRIMARY(":hub_session_one", "javax.microedition.shell.SessionOneActivity"),
+        SECONDARY(":hub_session_two", "javax.microedition.shell.SessionTwoActivity"),
+        TERTIARY(":hub_session_three", "javax.microedition.shell.SessionThreeActivity"),
+        QUATERNARY(":hub_session_four", "javax.microedition.shell.SessionFourActivity"),
+        QUINARY(":hub_session_five", "javax.microedition.shell.SessionFiveActivity"),
+        SENARY(":hub_session_six", "javax.microedition.shell.SessionSixActivity");
+
+        private final String processSuffix;
+        private final String workerActivityClassName;
+
+        Lane(String processSuffix, String workerActivityClassName) {
+            this.processSuffix = processSuffix;
+            this.workerActivityClassName = workerActivityClassName;
+        }
+
+        public String getProcessSuffix() {
+            return processSuffix;
+        }
+
+        public String getWorkerActivityClassName() {
+            return workerActivityClassName;
+        }
     }
 
     private final EnumMap<Lane, Long> assignments = new EnumMap<>(Lane.class);
@@ -29,7 +49,7 @@ public final class SessionLanePool {
                 return lane;
             }
         }
-        throw new IllegalStateException("Both isolated runtime lanes are reserved.");
+        throw new IllegalStateException("All six isolated runtime lanes are reserved.");
     }
 
     public synchronized boolean release(Lane lane, long profileId) {
@@ -49,6 +69,10 @@ public final class SessionLanePool {
 
     public synchronized int getReservedCount() {
         return assignments.size();
+    }
+
+    public int getCapacity() {
+        return Lane.values().length;
     }
 
     public synchronized Map<Lane, Long> snapshot() {
