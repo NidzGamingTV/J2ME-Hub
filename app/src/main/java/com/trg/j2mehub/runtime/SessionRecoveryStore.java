@@ -52,7 +52,9 @@ public final class SessionRecoveryStore {
     }
 
     private void writeRegistry(SessionRecoveryRegistry registry) {
-        preferences.edit().putString(KEY_PROFILES, registry.encode()).apply();
+        // This small registry is the recovery intent; flush it before a worker
+        // launch/close can be followed by an abrupt process termination.
+        preferences.edit().putString(KEY_PROFILES, registry.encode()).commit();
     }
 
     public static void markStopped(Context context, long profileId) {
