@@ -38,5 +38,6 @@
 - Fix: do not query `AppInstaller.getExistsApp()` until after a new JAR has been installed; new apps have no catalogue item before `AppInstaller.install()` creates one.
 - Verify the installer returns `STATUS_SUCCESS`, wait for the Room catalogue entry, then validate the installed game directory before launching.
 - App version: `0.2.1-trial1.1.1`; side-by-side package ID: `com.trg.j2mehub.trial111` so the earlier ephemeral-debug-signed Trial 1.1 install and its local data remain untouched.
-- Build and unit-test validation: pending GitHub Actions run.
+- Build and unit-test validation: passed in Android CI run #82; artifact `J2ME-Hub-Trial-1.1.1-integrated-debug` (ID `17750294657`).
+- APK archive integrity: passed; 22,713,357 bytes; SHA-256 `c7e691e707b04e327c87a2fa6602fe16a2ab2eedad9e40a5297f766b28d1cf72`.
 - Physical device launch verification: pending user retest; no working MIDlet launch is claimed yet.
