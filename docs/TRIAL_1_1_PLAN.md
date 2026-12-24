@@ -11,6 +11,10 @@ Connect a real J2ME engine to the standalone J2ME Hub app without importing code
 
 J2ME Loader is pinned as a Git submodule at `engine/J2ME-Loader`, upstream commit `4c6da8438d9226973820b3de902f35efc225d952`. Its own build is validated separately by `.github/workflows/engine-candidate-ci.yml`. This engine-only APK is a baseline artifact, not a J2ME Hub release.
 
+## Test-install compatibility
+
+The Trial 1.0 APK was signed by the ephemeral GitHub runner debug key. A fresh GitHub runner produces a different debug certificate, so a Trial 1.1 APK signed on a new runner cannot safely update that installation. To protect the three profiles already stored in Trial 1.0, Trial 1.1 debug is built with the side-by-side package ID `com.trg.j2mehub.trial11`; the old app and its data remain untouched. A future same-package update/release requires a stable signing key managed outside the repository.
+
 ## Implemented source changes
 
 - App-private Game Vault with JAR archive validation, SHA-256 content addressing, deduplication, and a 256 MB import cap.
