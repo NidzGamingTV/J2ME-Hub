@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,10 +22,14 @@ import android.widget.Toast;
 import com.trg.j2mehub.data.AccountProfile;
 import com.trg.j2mehub.data.AccountProfileRules;
 import com.trg.j2mehub.data.AccountStore;
+import com.trg.j2mehub.data.GameAsset;
+import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.PendingJ2meEngineBridge;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** First standalone J2ME Hub screen: profile library and per-profile JAR linking. */
 public final class MainActivity extends Activity {
@@ -39,6 +45,8 @@ public final class MainActivity extends Activity {
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
     private long jarTargetProfileId = -1L;
+    private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle state) {
@@ -52,7 +60,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (accountStore != null) accountStore.close();
+        importExecutor.shutdown();
+        if (accountStore != null) {
+            accountStore.close();
+            accountStore = null;
+        }
         super.onDestroy();
     }
 
@@ -159,8 +171,10 @@ public final class MainActivity extends Activity {
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
         }
-        addTop(card, text(profile.hasJarAttached() ? "JAR linked" : "No JAR linked",
-                11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
+        String jarStatus = profile.hasPrivateJarCopy()
+                ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
+                : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
+        addTop(card, text(jarStatus, 11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
 
         LinearLayout actions = new LinearLayout(this);
         Button attach = button(profile.hasJarAttached() ? "Replace JAR" : "Attach JAR",
@@ -236,21 +250,47 @@ public final class MainActivity extends Activity {
                 data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        final long profileId = jarTargetProfileId;
+        jarTargetProfileId = -1L;
         try {
             getContentResolver().takePersistableUriPermission(
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException ignored) {
-            // Some document providers grant a temporary read-only URI.
+            // The app-private copy below only needs the temporary picker grant.
         }
-        int updated = accountStore.setJarUri(jarTargetProfileId, uri.toString());
-        jarTargetProfileId = -1L;
-        if (updated > 0) {
-            Toast.makeText(this, "JAR linked to profile.", Toast.LENGTH_SHORT).show();
-            renderScreen();
-        } else {
-            Toast.makeText(this, "Could not update the selected profile.",
-                    Toast.LENGTH_LONG).show();
-        }
+        Toast.makeText(this, "Importing JAR into private Game Vault...",
+                Toast.LENGTH_SHORT).show();
+        importExecutor.execute(() -> {
+            try {
+                GameAsset asset = new GameVault(getApplicationContext()).importJar(uri);
+                mainHandler.post(() -> {
+                    if (accountStore == null || isFinishing()) return;
+                    int updated = accountStore.setJarAsset(profileId, uri.toString(), asset);
+                    if (updated > 0) {
+                        Toast.makeText(this, "JAR copied to private Game Vault.",
+                                Toast.LENGTH_SHORT).show();
+                        renderScreen();
+                    } else {
+                        Toast.makeText(this, "Profile no longer exists; vault copy retained.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception error) {
+                mainHandler.post(() -> {
+                    if (isFinishing()) return;
+                    String message = error.getMessage() == null
+                            ? "JAR import failed." : error.getMessage();
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private String formatSize(long bytes) {
+        if (bytes < 1024L) return bytes + " B";
+        if (bytes < 1024L * 1024L) return (bytes / 1024L) + " KB";
+        return String.format(java.util.Locale.ROOT, "%.1f MB",
+                bytes / (1024.0 * 1024.0));
     }
 
     private void confirmDelete(AccountProfile profile) {
