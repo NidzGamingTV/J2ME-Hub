@@ -54,7 +54,7 @@ public final class SessionProcessManager {
                 return lane;
             }
         }
-        throw new IllegalStateException("Both J2ME session lanes are occupied. Stop or close a session first.");
+        throw new IllegalStateException("All six J2ME session lanes are occupied. Stop or close a session first.");
     }
 
     public synchronized SessionLanePool.Lane findLane(long profileId) {
@@ -118,9 +118,7 @@ public final class SessionProcessManager {
         List<ActivityManager.RunningAppProcessInfo> processes =
                 activityManager.getRunningAppProcesses();
         if (processes == null) return false;
-        String suffix = lane == SessionLanePool.Lane.PRIMARY
-                ? ":hub_session_one" : ":hub_session_two";
-        String expected = appContext.getPackageName() + suffix;
+        String expected = appContext.getPackageName() + lane.getProcessSuffix();
         for (ActivityManager.RunningAppProcessInfo process : processes) {
             if (expected.equals(process.processName)) return true;
         }

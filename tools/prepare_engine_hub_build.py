@@ -58,11 +58,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 5", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 6", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.2.3-trial1.2.1"',
+        '        versionName = "0.3.0-trial1.3.0"',
         "Hub version name",
     )
     text = replace_once(
@@ -78,10 +78,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial121"',
+        '            applicationIdSuffix = ".trial130"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.2.1", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.3.0", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -128,7 +128,21 @@ def patch_manifest() -> None:
         ET.SubElement(intent_filter, "action", {ANDROID + "name": MAIN})
         ET.SubElement(intent_filter, "category", {ANDROID + "name": LAUNCHER})
 
-    for lane, process in (("One", ":hub_session_one"), ("Two", ":hub_session_two")):
+    worker_lanes = (
+        ("One", ":hub_session_one"),
+        ("Two", ":hub_session_two"),
+        ("Three", ":hub_session_three"),
+        ("Four", ":hub_session_four"),
+        ("Five", ":hub_session_five"),
+        ("Six", ":hub_session_six"),
+    )
+    if len(worker_lanes) != 6 or len({process for _, process in worker_lanes}) != 6:
+        raise RuntimeError("The six worker lanes must have unique process names.")
+
+    for lane, process in worker_lanes:
+        worker_source = ROOT / "engine-overlay" / "java" / "javax" / "microedition" / "shell" / f"Session{lane}Activity.java"
+        if not worker_source.is_file():
+            raise RuntimeError(f"Worker source is missing: {worker_source}")
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
@@ -165,7 +179,18 @@ def patch_manifest() -> None:
     hub = activities.get("com.trg.j2mehub.MainActivity")
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
-    for lane in ("One", "Two"):
+
+    launcher_count = 0
+    for activity in checked_app.findall("activity"):
+        for intent_filter in activity.findall("intent-filter"):
+            actions = {node.attrib.get(ANDROID + "name") for node in intent_filter.findall("action")}
+            categories = {node.attrib.get(ANDROID + "name") for node in intent_filter.findall("category")}
+            if MAIN in actions and LAUNCHER in categories:
+                launcher_count += 1
+    if launcher_count != 1:
+        raise RuntimeError(f"Expected exactly one launcher Activity, found {launcher_count}.")
+
+    for lane, process in worker_lanes:
         worker = activities.get(f"javax.microedition.shell.Session{lane}Activity")
         if worker is None:
             raise RuntimeError(f"Session{lane}Activity is missing.")
@@ -173,7 +198,7 @@ def patch_manifest() -> None:
             raise RuntimeError(f"Session{lane}Activity must remain standard inside the Hub task.")
         if ANDROID + "taskAffinity" in worker.attrib:
             raise RuntimeError(f"Session{lane}Activity must not create a separate task.")
-        if worker.attrib.get(ANDROID + "process") != f":hub_session_{lane.lower()}":
+        if worker.attrib.get(ANDROID + "process") != process:
             raise RuntimeError(f"Session{lane}Activity lost its isolated worker process.")
 
 

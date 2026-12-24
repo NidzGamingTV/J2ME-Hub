@@ -1,0 +1,85 @@
+package javax.microedition.shell;
+
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Bundle;
+
+import androidx.core.content.ContextCompat;
+
+import com.trg.j2mehub.runtime.SessionProcessManager;
+import com.trg.j2mehub.runtime.SessionLeaseToken;
+import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
+
+/** Isolated J2ME worker hosted as a transparent Activity inside the Hub task. */
+public final class SessionSixActivity extends MicroActivity {
+    private long hubProfileId;
+    private long hubSessionGeneration;
+    private boolean closeReceiverRegistered;
+
+    private final BroadcastReceiver closeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            long requestedId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
+            long requestedGeneration = intent.getLongExtra(
+                    SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
+            if (!SessionLeaseToken.matches(hubProfileId, requestedId,
+                    hubSessionGeneration, requestedGeneration)) return;
+            if (SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) {
+                finish();
+            } else if (SessionSurfaceProtocol.ACTION_RESIZE_SESSION.equals(intent.getAction())) {
+                HubSurfaceHost.resize(SessionSixActivity.this,
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_WIDTH, 0),
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, 0));
+            }
+        }
+    };
+
+    @Override
+    public void onCreate(Bundle state) {
+        hubProfileId = getIntent().getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, 0L);
+        hubSessionGeneration = getIntent().getLongExtra(
+                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
+        filter.addAction(SessionSurfaceProtocol.ACTION_RESIZE_SESSION);
+        ContextCompat.registerReceiver(this, closeReceiver, filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED);
+        closeReceiverRegistered = true;
+        super.onCreate(state);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        hubProfileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
+        hubSessionGeneration = intent.getLongExtra(
+                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (closeReceiverRegistered) {
+            unregisterReceiver(closeReceiver);
+            closeReceiverRegistered = false;
+        }
+        notifyHubSessionExited();
+        super.onDestroy();
+        // A worker process hosts exactly one profile. Kill it after the MIDlet
+        // is destroyed so J2ME Loader static state cannot leak into a later tab.
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    private void notifyHubSessionExited() {
+        Intent exited = new Intent(SessionProcessManager.ACTION_SESSION_EXITED);
+        exited.setComponent(new ComponentName(getPackageName(),
+                "com.trg.j2mehub.runtime.SessionExitedReceiver"));
+        exited.putExtra(SessionProcessManager.EXTRA_LANE, "SENARY");
+        exited.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
+        exited.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
+        sendBroadcast(exited);
+    }
+}
