@@ -10,6 +10,7 @@ import android.os.Bundle;
 import androidx.core.content.ContextCompat;
 
 import com.trg.j2mehub.runtime.SessionProcessManager;
+import com.trg.j2mehub.runtime.SessionLeaseToken;
 import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
 
 /** Isolated J2ME worker hosted as a transparent Activity inside the Hub task. */
@@ -23,7 +24,10 @@ public final class SessionOneActivity extends MicroActivity {
         public void onReceive(Context context, Intent intent) {
             if (intent == null) return;
             long requestedId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
-            if (requestedId != hubProfileId) return;
+            long requestedGeneration = intent.getLongExtra(
+                    SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);
+            if (!SessionLeaseToken.matches(hubProfileId, requestedId,
+                    hubSessionGeneration, requestedGeneration)) return;
             if (SessionSurfaceProtocol.ACTION_CLOSE_SESSION.equals(intent.getAction())) {
                 finish();
             } else if (SessionSurfaceProtocol.ACTION_RESIZE_SESSION.equals(intent.getAction())) {
