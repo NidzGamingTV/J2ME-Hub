@@ -128,7 +128,15 @@ def patch_manifest() -> None:
         ET.SubElement(intent_filter, "action", {ANDROID + "name": MAIN})
         ET.SubElement(intent_filter, "category", {ANDROID + "name": LAUNCHER})
 
-    for lane, process in (("One", ":hub_session_one"), ("Two", ":hub_session_two")):
+    worker_lanes = (
+        ("One", ":hub_session_one"),
+        ("Two", ":hub_session_two"),
+        ("Three", ":hub_session_three"),
+        ("Four", ":hub_session_four"),
+        ("Five", ":hub_session_five"),
+        ("Six", ":hub_session_six"),
+    )
+    for lane, process in worker_lanes:
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
@@ -165,7 +173,7 @@ def patch_manifest() -> None:
     hub = activities.get("com.trg.j2mehub.MainActivity")
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
-    for lane in ("One", "Two"):
+    for lane, process in worker_lanes:
         worker = activities.get(f"javax.microedition.shell.Session{lane}Activity")
         if worker is None:
             raise RuntimeError(f"Session{lane}Activity is missing.")
@@ -173,7 +181,7 @@ def patch_manifest() -> None:
             raise RuntimeError(f"Session{lane}Activity must remain standard inside the Hub task.")
         if ANDROID + "taskAffinity" in worker.attrib:
             raise RuntimeError(f"Session{lane}Activity must not create a separate task.")
-        if worker.attrib.get(ANDROID + "process") != f":hub_session_{lane.lower()}":
+        if worker.attrib.get(ANDROID + "process") != process:
             raise RuntimeError(f"Session{lane}Activity lost its isolated worker process.")
 
 
