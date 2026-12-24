@@ -7,3 +7,6 @@
 - Do not claim simultaneous multi-session support until per-account runtime isolation and device tests pass.
 - Keep emulator-specific code behind J2meEngineBridge until a separately reviewed adapter is ready.
 - Do not commit signing keys, credentials, private game archives, or user saves.
+
+- J2ME Loader is a third-party engine candidate only. Keep it pinned as a submodule until its baseline build and license/dependency audit pass. Preserve all upstream copyright/license notices; never copy code from J2ME ARMAGEDDON or RoleDeck.
+- Trial 1.1 must prove two isolated runtime lanes before increasing live-session capacity. Keep saved-account count separate from live-lane capacity.
