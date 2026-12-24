@@ -1,0 +1,37 @@
+# Trial 1.1 — Two-Lane Runtime Prototype
+
+Date: 2026-12-24  
+Base: Trial 1.0 merged to `main` at `d72a5e8328c240ec19eeb2c1c88e5b9632d98158`.
+
+## Objective
+
+Connect a real J2ME engine to the standalone J2ME Hub app without importing code or history from J2ME ARMAGEDDON or RoleDeck. Prove two concurrent, isolated sessions before increasing the number of runtime lanes.
+
+## Engine source
+
+J2ME Loader is pinned as a Git submodule at `engine/J2ME-Loader`, upstream commit `4c6da8438d9226973820b3de902f35efc225d952`. Its own build is validated separately by `.github/workflows/engine-candidate-ci.yml`. This engine-only APK is a baseline artifact, not a J2ME Hub release.
+
+## Planned work
+
+1. **Managed Game Vault:** import a JAR once into app-private storage, verify the archive, calculate SHA-256, deduplicate identical game files, and retain the source filename/content type. A profile links to an immutable Game Vault ID rather than depending only on a user-selected external URI.
+2. **Per-account runtime data:** create private paths for RMS, configuration, virtual filesystem, cache and session recovery. Shared immutable converted game assets may be reused only after the engine is proven not to mutate them.
+3. **Two isolated process lanes:** add two Android session components with distinct process names. Each lane hosts at most one live MIDlet. The Hub process owns account metadata and assigns profiles to available lanes.
+4. **Instant switching:** preserve a background MIDlet only during an explicit Hub/session switch when the engine supports it. Normal Android backgrounding, calls, process reclamation and low-memory events must still be handled.
+5. **Isolation tests:** launch two different profiles/JARs, verify no same-name resource crossover, verify RMS and filesystem privacy, close one lane without killing the other, and measure process RAM/CPU/thermal behavior.
+6. **Measured capacity:** only after the two-lane tests pass, consider adding more fixed process lanes. Saved profiles remain unlimited; no 50-session live concurrency claim is made.
+
+## Acceptance criteria
+
+- The Hub stores multiple imported JARs without requiring the original external file to remain accessible.
+- Duplicate JAR imports resolve to one immutable Game Vault asset.
+- Two profiles can launch different games simultaneously in distinct PIDs.
+- Account A cannot read or overwrite Account B's RMS, resources, or virtual filesystem.
+- Switching profiles preserves the existing live session when possible and does not trigger an unintended logout/restart.
+- Closing or crashing one session leaves the other session usable.
+- The debug APK, test results, logs, and upstream source revision are recorded for each trial.
+
+## Explicitly not included
+
+- Fifty simultaneous live game processes.
+- Auto farming, macro input, anti-cheat or game-rule bypass.
+- Automatic credential replay before reliable, game-supported login hooks exist.
