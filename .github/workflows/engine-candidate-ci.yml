@@ -40,16 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-
-      - name: Align candidate compile SDK with runner platform
-        shell: bash
-        run: |
-          set -euo pipefail
-          catalog="engine/J2ME-Loader/gradle/libs.versions.toml"
-          grep -q '^compileSdk = "37"$' "$catalog"
-          sed -i 's/^compileSdk = "37"$/compileSdk = "36"/' "$catalog"
-          grep -q '^compileSdk = "36"$' "$catalog"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865"
 
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
