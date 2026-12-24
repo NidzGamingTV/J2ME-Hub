@@ -347,6 +347,7 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
             return;
         }
+        final long sessionGeneration = sessionProcessManager.getGeneration(lane, profile.id);
 
         File jarFile = new File(profile.jarFilePath);
         final File sessionRoot;
@@ -388,6 +389,7 @@ public final class MainActivity extends Activity {
                         }
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
+                        intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
