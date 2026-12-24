@@ -1,0 +1,3 @@
+[submodule "engine/J2ME-Loader"]
+	path = engine/J2ME-Loader
+	url = https://github.com/nikita36078/J2ME-Loader.git
