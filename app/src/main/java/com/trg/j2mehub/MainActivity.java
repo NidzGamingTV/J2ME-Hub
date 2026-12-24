@@ -314,8 +314,10 @@ public final class MainActivity extends Activity {
         }
         if (existingLane != null && !existingProcessAlive) {
             attachedSessionSurfaces.remove(profile.id);
-            com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(profileSurface, null);
             sessionProcessManager.release(existingLane, profile.id);
+            resetSessionSurface(profile.id);
+            getOrCreateSessionSurface(profile.id);
+            return;
         }
 
         synchronized (launchesInProgress) {
@@ -562,9 +564,10 @@ public final class MainActivity extends Activity {
     private void resetSessionSurface(long profileId) {
         SurfaceView old = sessionSurfaces.remove(profileId);
         readySessionSurfaces.remove(profileId);
-        if (old != null) {
-            com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(old, null);
-            if (sessionSurfaceFrame != null) sessionSurfaceFrame.removeView(old);
+        if (old != null && sessionSurfaceFrame != null) {
+            // Detaching this SurfaceView removes its child surface from the Hub
+            // hierarchy on API 30-35, where clearChildSurfacePackage is not public.
+            sessionSurfaceFrame.removeView(old);
         }
     }
 
