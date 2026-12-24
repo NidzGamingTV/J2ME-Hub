@@ -217,7 +217,7 @@ def patch_runtime() -> None:
     activity = replace_once(
         activity,
         "\t@Override\n\tpublic void onPause() {",
-        "\t@Override\n\tprotected void onNewIntent(Intent intent) {\n\t\tsuper.onNewIntent(intent);\n\t\tsetIntent(intent);\n\t\tif (binding != null && intent.hasExtra(\"com.trg.j2mehub.surface.HOST_TOKEN\")) {\n\t\t\tHubSurfaceHost.attach(this, binding.getRoot());\n\t\t}\n\t}\n\n\t@Override\n\tpublic void onPause() {",
+        "\t@Override\n\tprotected void onNewIntent(Intent intent) {\n\t\tsuper.onNewIntent(intent);\n\t\tsetIntent(intent);\n\t\tif (binding != null && intent.hasExtra(\"com.trg.j2mehub.surface.DATA\")) {\n\t\t\tHubSurfaceHost.attach(this, binding.getRoot());\n\t\t}\n\t}\n\n\t@Override\n\tpublic void onPause() {",
         "reattach worker surface on Hub recreation",
     )
     activity = replace_once(
