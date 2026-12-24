@@ -312,7 +312,6 @@ public final class MainActivity extends Activity {
             resetSessionSurface(profile.id);
             profileSurface = getOrCreateSessionSurface(profile.id);
             if (!readySessionSurfaces.contains(profile.id)) {
-                pendingProfileId = profile.id;
                 return;
             }
         }
@@ -532,14 +531,7 @@ public final class MainActivity extends Activity {
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(SurfaceHolder holder) {
-                readySessionSurfaces.add(profileId);
                 applyActiveSurface();
-                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-                if (lane != null && sessionProcessManager.isProcessAlive(lane)
-                        && !attachedSessionSurfaces.contains(profileId)) {
-                    AccountProfile restored = findProfile(profileId);
-                    if (restored != null) launchProfile(restored, false);
-                }
             }
 
             @Override
