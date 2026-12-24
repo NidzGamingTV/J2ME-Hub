@@ -43,3 +43,14 @@ A user-selected JAR is streamed into app-private `files/game-vault/`, size-limit
 ### Runtime lane reservation
 
 `SessionLanePool` reserves a profile to one of two planned lanes and prevents duplicate profile assignment. It is a pure allocator only; no process or MIDlet is started. The two Android process components, Binder/Intent contract, engine lifecycle bridge, and profile-isolated virtual filesystem still need implementation and validation.
+
+
+## Trial 1.1 runtime implementation
+
+- The Android build overlays Hub Java and resources into the pinned J2ME Loader app module at build time. The upstream submodule commit stays fixed; the overlay is generated only in the build working tree.
+- `HubEngineInstaller` uses the upstream installer to convert a Game Vault JAR inside that profile's private session root, then writes the default per-game configuration only if it does not exist.
+- Two manifest components, `SessionOneActivity` and `SessionTwoActivity`, run in distinct Android processes (`:hub_session_one`, `:hub_session_two`). Each intent carries a profile ID, MIDlet directory, session root, and keep-alive flag.
+- `SessionProcessManager` persists lane-to-profile assignments and reconciles stale assignments against the process list. A session exit broadcast releases its reservation.
+- During an app-initiated switch, `MicroActivity.onPause()` skips MIDlet pause only when the Hub keep-alive flag is set. Normal Android process reclamation can still terminate a background session.
+
+These are implementation hooks, not evidence of stable multi-login operation. The actual two-game concurrent launch, RMS/resource isolation, game network continuity, and device resource use remain unverified until device testing.
