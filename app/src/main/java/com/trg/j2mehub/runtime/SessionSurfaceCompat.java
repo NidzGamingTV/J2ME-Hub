@@ -18,6 +18,10 @@ public final class SessionSurfaceCompat {
     }
 
     public static void mount(SurfaceView view, Object surfacePackage) {
+        if (surfacePackage == null) {
+            view.clearChildSurfacePackage();
+            return;
+        }
         view.setChildSurfacePackage((SurfaceControlViewHost.SurfacePackage) surfacePackage);
     }
 
