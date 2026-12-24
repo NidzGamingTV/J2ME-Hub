@@ -533,8 +533,6 @@ public final class MainActivity extends Activity {
         view.setVisibility(profileId == tabController.getActiveProfileId()
                 ? View.VISIBLE : View.INVISIBLE);
         sessionSurfaces.put(profileId, view);
-        sessionSurfaceFrame.addView(view, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(SurfaceHolder holder) {
@@ -558,6 +556,8 @@ public final class MainActivity extends Activity {
                 readySessionSurfaces.remove(profileId);
             }
         });
+        sessionSurfaceFrame.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return view;
     }
 
