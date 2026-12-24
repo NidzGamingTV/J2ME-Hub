@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">J2ME Hub</string>
+    <string name="default_game_title">Java ME Game</string>
 </resources>
