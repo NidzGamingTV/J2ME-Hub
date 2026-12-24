@@ -370,8 +370,10 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
-                        intent.putExtra(SessionSurfaceProtocol.EXTRA_HOST_TOKEN,
+                        Bundle surfaceData = new Bundle();
+                        surfaceData.putBinder(SessionSurfaceProtocol.EXTRA_HOST_TOKEN,
                                 com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface));
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_SURFACE_DATA, surfaceData);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_CALLBACK, surfaceMessenger);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_WIDTH, profileSurface.getWidth());
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, profileSurface.getHeight());
