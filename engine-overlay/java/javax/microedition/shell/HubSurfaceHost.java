@@ -93,12 +93,14 @@ public final class HubSurfaceHost {
     }
 
     public static void resize(Activity activity, int width, int height) {
-        if (activity == null || width <= 0 || height <= 0) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                || activity == null || width <= 0 || height <= 0) return;
         SurfaceControlViewHost host = HOSTS.get(activity);
         if (host != null) host.relayout(width, height);
     }
 
     public static void release(Activity activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
         SurfaceControlViewHost host = HOSTS.remove(activity);
         if (host != null) host.release();
     }
