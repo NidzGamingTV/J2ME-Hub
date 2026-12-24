@@ -99,7 +99,7 @@ public final class SessionProcessManager {
         return lane.name();
     }
 
-    private boolean isProcessAlive(SessionLanePool.Lane lane) {
+    public synchronized boolean isProcessAlive(SessionLanePool.Lane lane) {
         if (activityManager == null) return false;
         List<ActivityManager.RunningAppProcessInfo> processes =
                 activityManager.getRunningAppProcesses();
