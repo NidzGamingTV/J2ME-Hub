@@ -32,3 +32,14 @@ Reconnect, resume, and auto-login remain disabled until the integrated engine an
 A separate source-inspection spike is recorded in [ENGINE_INTEGRATION_SPIKE.md](ENGINE_INTEGRATION_SPIKE.md). It found process-scoped static singleton state in the J2ME Loader candidate (MIDlet thread, Display/event queue, ContextHolder, AppClassLoader and MIDlet system properties). For that reason, running multiple MIDlets in the same engine process is not considered safe. The proposed first runtime prototype uses two isolated Android process lanes, each with a per-account converted-game/resource/RMS/data directory. The upstream virtual filesystem root is also emulator-wide and must be made profile-private before multi-account testing.
 
 The candidate has not been copied into this repository yet. The upstream commit and file-level license obligations must be pinned and reviewed before integration.
+
+
+## Trial 1.1 additions
+
+### Private Game Vault
+
+A user-selected JAR is streamed into app-private `files/game-vault/`, size-limited to 256 MB, checked as a readable JAR/ZIP archive, and named by its SHA-256 digest. Identical content is stored once. The profile schema records both the source URI and immutable private vault path, plus hash, source display name, and byte size. Schema v1 upgrades add these columns without dropping existing profiles.
+
+### Runtime lane reservation
+
+`SessionLanePool` reserves a profile to one of two planned lanes and prevents duplicate profile assignment. It is a pure allocator only; no process or MIDlet is started. The two Android process components, Binder/Intent contract, engine lifecycle bridge, and profile-isolated virtual filesystem still need implementation and validation.
