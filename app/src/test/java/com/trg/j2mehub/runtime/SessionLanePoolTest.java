@@ -64,4 +64,26 @@ public final class SessionLanePoolTest {
         assertEquals(6, processes.size());
         assertEquals(6, activities.size());
     }
+
+    @Test
+    public void eachLaneMapsToItsExpectedAndroidWorkerProcessAndActivity() {
+        assertEquals(":hub_session_one", SessionLanePool.Lane.PRIMARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionOneActivity",
+                SessionLanePool.Lane.PRIMARY.getWorkerActivityClassName());
+        assertEquals(":hub_session_two", SessionLanePool.Lane.SECONDARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionTwoActivity",
+                SessionLanePool.Lane.SECONDARY.getWorkerActivityClassName());
+        assertEquals(":hub_session_three", SessionLanePool.Lane.TERTIARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionThreeActivity",
+                SessionLanePool.Lane.TERTIARY.getWorkerActivityClassName());
+        assertEquals(":hub_session_four", SessionLanePool.Lane.QUATERNARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionFourActivity",
+                SessionLanePool.Lane.QUATERNARY.getWorkerActivityClassName());
+        assertEquals(":hub_session_five", SessionLanePool.Lane.QUINARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionFiveActivity",
+                SessionLanePool.Lane.QUINARY.getWorkerActivityClassName());
+        assertEquals(":hub_session_six", SessionLanePool.Lane.SENARY.getProcessSuffix());
+        assertEquals("javax.microedition.shell.SessionSixActivity",
+                SessionLanePool.Lane.SENARY.getWorkerActivityClassName());
+    }
 }
