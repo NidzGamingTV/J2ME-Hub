@@ -136,7 +136,13 @@ def patch_manifest() -> None:
         ("Five", ":hub_session_five"),
         ("Six", ":hub_session_six"),
     )
+    if len(worker_lanes) != 6 or len({process for _, process in worker_lanes}) != 6:
+        raise RuntimeError("The six worker lanes must have unique process names.")
+
     for lane, process in worker_lanes:
+        worker_source = ROOT / "engine-overlay" / "java" / "javax" / "microedition" / "shell" / f"Session{lane}Activity.java"
+        if not worker_source.is_file():
+            raise RuntimeError(f"Worker source is missing: {worker_source}")
         add_activity(
             f"javax.microedition.shell.Session{lane}Activity",
             exported="false",
@@ -173,6 +179,17 @@ def patch_manifest() -> None:
     hub = activities.get("com.trg.j2mehub.MainActivity")
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
+
+    launcher_count = 0
+    for activity in checked_app.findall("activity"):
+        for intent_filter in activity.findall("intent-filter"):
+            actions = {node.attrib.get(ANDROID + "name") for node in intent_filter.findall("action")}
+            categories = {node.attrib.get(ANDROID + "name") for node in intent_filter.findall("category")}
+            if MAIN in actions and LAUNCHER in categories:
+                launcher_count += 1
+    if launcher_count != 1:
+        raise RuntimeError(f"Expected exactly one launcher Activity, found {launcher_count}.")
+
     for lane, process in worker_lanes:
         worker = activities.get(f"javax.microedition.shell.Session{lane}Activity")
         if worker is None:
