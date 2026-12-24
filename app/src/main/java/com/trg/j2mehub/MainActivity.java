@@ -371,11 +371,11 @@ public final class MainActivity extends Activity {
 
                 mainHandler.post(() -> {
                     try {
-                        if (isFinishing() || isDestroyed()) {
-                            if (!alreadyRunning) {
-                                sessionProcessManager.release(lane, profile.id);
-                                sessionRecoveryStore.markStopped(profile.id);
-                            }
+                        if (isFinishing() || isDestroyed()
+                                || !tabController.isOpen(profile.id)
+                                || !sessionRecoveryStore.shouldRecover(profile.id)) {
+                            if (!alreadyRunning) sessionProcessManager.release(lane, profile.id);
+                            sessionRecoveryStore.markStopped(profile.id);
                             return;
                         }
 
