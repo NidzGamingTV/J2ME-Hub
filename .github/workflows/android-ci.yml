@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build integrated J2ME Hub Trial 1.1
+    name: Build integrated J2ME Hub Trial 1.1.1
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
