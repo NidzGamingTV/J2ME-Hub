@@ -65,8 +65,6 @@ public final class SessionTwoActivity extends MicroActivity {
     }
 
     private void notifyHubSessionExited() {
-        // Persist the release synchronously before this dedicated worker process exits.
-        SessionProcessManager.releaseFromExitBroadcast(this, "SECONDARY", hubProfileId);
         Intent exited = new Intent(SessionProcessManager.ACTION_SESSION_EXITED);
         exited.setComponent(new ComponentName(getPackageName(),
                 "com.trg.j2mehub.runtime.SessionExitedReceiver"));
