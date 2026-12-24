@@ -25,3 +25,10 @@ Before enabling game launch or background sessions:
 ## Automation gate
 
 Reconnect, resume, and auto-login remain disabled until the integrated engine and game expose reliable lifecycle/network hooks. The app must not silently replay credentials or assume a disconnected session can be recovered.
+
+
+## Engine integration findings
+
+A separate source-inspection spike is recorded in [ENGINE_INTEGRATION_SPIKE.md](ENGINE_INTEGRATION_SPIKE.md). It found process-scoped static singleton state in the J2ME Loader candidate (MIDlet thread, Display/event queue, ContextHolder, AppClassLoader and MIDlet system properties). For that reason, running multiple MIDlets in the same engine process is not considered safe. The proposed first runtime prototype uses two isolated Android process lanes, each with a per-account converted-game/resource/RMS/data directory. The upstream virtual filesystem root is also emulator-wide and must be made profile-private before multi-account testing.
+
+The candidate has not been copied into this repository yet. The upstream commit and file-level license obligations must be pinned and reviewed before integration.
