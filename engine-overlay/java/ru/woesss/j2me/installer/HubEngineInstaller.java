@@ -64,20 +64,29 @@ public final class HubEngineInstaller {
 
             boolean newlyInstalled = status == AppInstaller.STATUS_NEW ||
                     status == AppInstaller.STATUS_NEWEST;
-            if (newlyInstalled) {
-                Single.<Integer>create(installer::install)
-                        .subscribeOn(Schedulers.io())
-                        .blockingGet();
-            } else if (status != AppInstaller.STATUS_EQUAL) {
-                throw new IOException("Unsupported J2ME installer status: " + status);
-            }
-
             AppItem item = installer.getExistsApp();
             if (item == null || item.getPathExt() == null) {
                 throw new IOException("J2ME engine did not return the installed game path.");
             }
 
-            if (newlyInstalled) {
+            File installedHashFile = new File(sessionRoot, ".j2mehub-installed-jar.sha256");
+            String requestedHash = sha256(jarFile);
+            boolean contentChanged = !requestedHash.equals(readText(installedHashFile));
+            boolean mustInstall = status == AppInstaller.STATUS_NEW ||
+                    status == AppInstaller.STATUS_NEWEST ||
+                    (status == AppInstaller.STATUS_EQUAL && contentChanged);
+
+            if (status != AppInstaller.STATUS_NEW &&
+                    status != AppInstaller.STATUS_NEWEST &&
+                    status != AppInstaller.STATUS_EQUAL) {
+                throw new IOException("Unsupported J2ME installer status: " + status);
+            }
+
+            if (mustInstall) {
+                Single.<Integer>create(installer::install)
+                        .subscribeOn(Schedulers.io())
+                        .blockingGet();
+
                 // AppInstaller queues its Room insert asynchronously. Wait for the
                 // per-profile catalogue row before closing the repository so a
                 // later launch can reuse the converted game instead of re-dexing it.
@@ -90,6 +99,7 @@ public final class HubEngineInstaller {
                     throw new IOException("The converted JAR was written, but the profile game catalogue did not save it.");
                 }
                 item = persisted;
+                writeTextAtomically(installedHashFile, requestedHash);
             }
 
             File configDir = new File(Config.getConfigsDir(), item.getPath());
@@ -106,6 +116,45 @@ public final class HubEngineInstaller {
             return new InstalledGame(item.getTitle(), item.getPathExt(), sessionRoot.getAbsolutePath());
         } finally {
             repository.close();
+        }
+    }
+
+    private static String sha256(File file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (java.io.InputStream input = new java.io.BufferedInputStream(
+                new java.io.FileInputStream(file))) {
+            byte[] buffer = new byte[32 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder result = new StringBuilder(64);
+        for (byte value : digest.digest()) {
+            result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        }
+        return result.toString();
+    }
+
+    private static String readText(File file) throws IOException {
+        if (!file.isFile()) return "";
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.FileReader(file))) {
+            String line = reader.readLine();
+            return line == null ? "" : line.trim();
+        }
+    }
+
+    private static void writeTextAtomically(File destination, String value) throws IOException {
+        File temp = new File(destination.getParentFile(), destination.getName() + ".tmp");
+        try (java.io.FileWriter writer = new java.io.FileWriter(temp, false)) {
+            writer.write(value);
+            writer.write("\n");
+            writer.flush();
+        }
+        if (destination.exists() && !destination.delete()) {
+            throw new IOException("Cannot replace installed-JAR fingerprint.");
+        }
+        if (!temp.renameTo(destination)) {
+            throw new IOException("Cannot save installed-JAR fingerprint.");
         }
     }
 
