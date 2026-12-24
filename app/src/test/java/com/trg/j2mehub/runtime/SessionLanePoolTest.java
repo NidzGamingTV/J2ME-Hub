@@ -10,15 +10,17 @@ import org.junit.Test;
 
 public final class SessionLanePoolTest {
     @Test
-    public void reservesTwoDifferentProfilesInSeparateLanes() {
+    public void reservesSixDifferentProfilesInSixSeparateWorkerLanes() {
         SessionLanePool pool = new SessionLanePool();
-        SessionLanePool.Lane first = pool.acquire(101L);
-        SessionLanePool.Lane second = pool.acquire(202L);
+        SessionLanePool.Lane[] lanes = SessionLanePool.Lane.values();
 
-        assertTrue(first != second);
-        assertEquals(first, pool.findLane(101L));
-        assertEquals(second, pool.findLane(202L));
-        assertEquals(2, pool.getReservedCount());
+        for (int i = 0; i < lanes.length; i++) {
+            assertEquals(lanes[i], pool.acquire(101L + i));
+            assertEquals(lanes[i], pool.findLane(101L + i));
+        }
+
+        assertEquals(6, pool.getCapacity());
+        assertEquals(6, pool.getReservedCount());
     }
 
     @Test
@@ -31,14 +33,14 @@ public final class SessionLanePoolTest {
     }
 
     @Test
-    public void rejectsThirdProfileUntilALaneIsReleased() {
+    public void rejectsSeventhProfileUntilALaneIsReleased() {
         SessionLanePool pool = new SessionLanePool();
-        pool.acquire(101L);
-        pool.acquire(202L);
+        for (int i = 0; i < 6; i++) pool.acquire(101L + i);
 
-        assertThrows(IllegalStateException.class, () -> pool.acquire(303L));
+        assertThrows(IllegalStateException.class, () -> pool.acquire(707L));
         assertTrue(pool.release(SessionLanePool.Lane.PRIMARY, 101L));
-        assertEquals(SessionLanePool.Lane.PRIMARY, pool.acquire(303L));
+        assertEquals(SessionLanePool.Lane.PRIMARY, pool.acquire(707L));
+        assertEquals(6, pool.getReservedCount());
     }
 
     @Test
@@ -49,5 +51,17 @@ public final class SessionLanePoolTest {
         assertFalse(pool.release(lane, 202L));
         assertEquals(lane, pool.findLane(101L));
         assertNull(pool.findLane(202L));
+    }
+
+    @Test
+    public void everyLaneHasAnIsolatedProcessAndDistinctWorkerActivity() {
+        java.util.HashSet<String> processes = new java.util.HashSet<>();
+        java.util.HashSet<String> activities = new java.util.HashSet<>();
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            assertTrue(processes.add(lane.getProcessSuffix()));
+            assertTrue(activities.add(lane.getWorkerActivityClassName()));
+        }
+        assertEquals(6, processes.size());
+        assertEquals(6, activities.size());
     }
 }
