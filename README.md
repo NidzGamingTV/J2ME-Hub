@@ -19,7 +19,9 @@ J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game 
 - Local SQLite account profile storage.
 - Create, list, and remove profiles.
 - Attach a JAR file to a specific profile using Android's Storage Access Framework.
-- Explicit emulator-engine bridge boundary. The app does not pretend that game execution is already available.
+- Pinned J2ME Loader engine candidate is wired as the Android app module through a repeatable build overlay.
+- Profile cards can prepare a private JAR installation and launch a game through one of two isolated Android process lanes.
+- Session lanes are persisted and reconciled against running Android processes.
 
 ## Trial 1.1 progress
 
@@ -32,8 +34,8 @@ J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game 
 
 ## Not yet implemented
 
-- Emulator engine integration and MIDlet launch.
-- Live sessions, instant switching, and background runtime.
+- Two-account simultaneous runtime stability and cross-profile isolation still require physical-device tests.
+- Verified instant switching and background runtime continuity still require physical-device tests.
 - Per-account runtime isolation for MIDlet lifecycle, class loading/static state, RMS/RecordStore, configuration, resources, display, and input.
 - Reconnect, resume, and auto-login automation.
 - A measured simultaneous-session capacity or device-tested APK.
