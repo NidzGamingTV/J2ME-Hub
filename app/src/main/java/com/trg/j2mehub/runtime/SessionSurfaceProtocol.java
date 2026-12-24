@@ -1,0 +1,16 @@
+package com.trg.j2mehub.runtime;
+
+/** IPC contract for embedding isolated J2ME worker views inside the Hub SurfaceView. */
+public final class SessionSurfaceProtocol {
+    private SessionSurfaceProtocol() {}
+
+    public static final String EXTRA_HOST_TOKEN = "com.trg.j2mehub.surface.HOST_TOKEN";
+    public static final String EXTRA_CALLBACK = "com.trg.j2mehub.surface.CALLBACK";
+    public static final String EXTRA_WIDTH = "com.trg.j2mehub.surface.WIDTH";
+    public static final String EXTRA_HEIGHT = "com.trg.j2mehub.surface.HEIGHT";
+    public static final String EXTRA_SURFACE_PACKAGE = "com.trg.j2mehub.surface.PACKAGE";
+    public static final String ACTION_CLOSE_SESSION = "com.trg.j2mehub.surface.CLOSE_SESSION";
+
+    public static final int MSG_SURFACE_READY = 7101;
+    public static final int MSG_SURFACE_FAILED = 7102;
+}
