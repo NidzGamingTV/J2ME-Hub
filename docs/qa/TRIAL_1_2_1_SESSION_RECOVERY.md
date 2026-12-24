@@ -12,7 +12,7 @@ Trial 1.2.1 keeps the Trial 1.2.0 single-Hub-Activity/task architecture and the 
 - A persistent recovery registry records which profiles are intended to have live sessions.
 - The Hub reattaches surviving workers or relaunches a worker after process loss.
 - Closing a tab removes its recovery intent but does not delete the saved profile, private JAR, or profile storage.
-- Workers release their lane and recovery marker synchronously before terminating their dedicated process.
+- Worker exit notifications are handled by the Hub-process receiver, which clears the lane lease and recovery marker in the same process that owns the shared registry.
 
 ## Automated CI acceptance
 
