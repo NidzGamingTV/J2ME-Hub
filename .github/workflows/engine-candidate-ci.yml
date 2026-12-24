@@ -1,8 +1,22 @@
 name: J2ME Engine Candidate CI
 
 on:
+  push:
+    branches: ["feature/trial-1.1-two-lane-runtime"]
+    paths:
+      - "engine/J2ME-Loader"
+      - ".gitmodules"
+      - ".github/workflows/engine-candidate-ci.yml"
   pull_request:
+    paths:
+      - "engine/J2ME-Loader"
+      - ".gitmodules"
+      - ".github/workflows/engine-candidate-ci.yml"
   workflow_dispatch:
+
+concurrency:
+  group: engine-baseline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
