@@ -26,6 +26,7 @@ import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.PendingJ2meEngineBridge;
+import ru.playsoftware.j2meloader.R;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
