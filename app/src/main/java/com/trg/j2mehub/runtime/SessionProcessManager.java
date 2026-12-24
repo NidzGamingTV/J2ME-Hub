@@ -1,0 +1,131 @@
+package com.trg.j2mehub.runtime;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.List;
+
+/**
+ * Reserves one process lane per account profile. Assignments are persisted so
+ * the Hub can recover its lane map after Activity recreation. Stale reservations
+ * are reconciled against the actual Android process list.
+ */
+public final class SessionProcessManager {
+    public static final String EXTRA_PROFILE_ID = "com.trg.j2mehub.PROFILE_ID";
+    public static final String EXTRA_SESSION_ROOT = "com.trg.j2mehub.SESSION_ROOT";
+    public static final String EXTRA_KEEP_ALIVE = "com.trg.j2mehub.KEEP_ALIVE";
+    public static final String EXTRA_LANE = "com.trg.j2mehub.LANE";
+    public static final String ACTION_SESSION_EXITED = "com.trg.j2mehub.SESSION_EXITED";
+
+    private static final String PREFS = "session_process_registry_v1";
+    private static final long PENDING_START_GRACE_MS = 20_000L;
+
+    private final Context appContext;
+    private final SharedPreferences preferences;
+    private final ActivityManager activityManager;
+
+    public SessionProcessManager(Context context) {
+        appContext = context.getApplicationContext();
+        preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        activityManager = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+        reconcile();
+    }
+
+    public synchronized SessionLanePool.Lane acquire(long profileId) {
+        if (profileId <= 0L) {
+            throw new IllegalArgumentException("Profile ID must be positive.");
+        }
+        reconcile();
+
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) == profileId) return lane;
+        }
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) == 0L) {
+                preferences.edit()
+                        .putLong(profileKey(lane), profileId)
+                        .putLong(timeKey(lane), System.currentTimeMillis())
+                        .apply();
+                return lane;
+            }
+        }
+        throw new IllegalStateException("Both J2ME session lanes are occupied. Stop or close a session first.");
+    }
+
+    public synchronized SessionLanePool.Lane findLane(long profileId) {
+        reconcile();
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) == profileId) return lane;
+        }
+        return null;
+    }
+
+    public synchronized void release(SessionLanePool.Lane lane, long profileId) {
+        if (lane == null || profileId <= 0L || getProfile(lane) != profileId) return;
+        clearLane(lane);
+    }
+
+    public synchronized void reconcile() {
+        long now = System.currentTimeMillis();
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            long profileId = getProfile(lane);
+            if (profileId == 0L || isProcessAlive(lane)) continue;
+
+            long assignedAt = preferences.getLong(timeKey(lane), 0L);
+            if (assignedAt == 0L || now - assignedAt > PENDING_START_GRACE_MS) {
+                clearLane(lane);
+            }
+        }
+    }
+
+    public static void releaseFromExitBroadcast(Context context, String laneName, long profileId) {
+        if (context == null || profileId <= 0L) return;
+        final SessionLanePool.Lane lane;
+        try {
+            lane = SessionLanePool.Lane.valueOf(laneName);
+        } catch (Exception error) {
+            return;
+        }
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String key = profileKey(lane);
+        if (prefs.getLong(key, 0L) == profileId) {
+            prefs.edit().remove(key).remove(timeKey(lane)).apply();
+        }
+    }
+
+    public static String laneName(SessionLanePool.Lane lane) {
+        return lane.name();
+    }
+
+    private boolean isProcessAlive(SessionLanePool.Lane lane) {
+        if (activityManager == null) return false;
+        List<ActivityManager.RunningAppProcessInfo> processes =
+                activityManager.getRunningAppProcesses();
+        if (processes == null) return false;
+        String suffix = lane == SessionLanePool.Lane.PRIMARY
+                ? ":hub_session_one" : ":hub_session_two";
+        String expected = appContext.getPackageName() + suffix;
+        for (ActivityManager.RunningAppProcessInfo process : processes) {
+            if (expected.equals(process.processName)) return true;
+        }
+        return false;
+    }
+
+    private long getProfile(SessionLanePool.Lane lane) {
+        return preferences.getLong(profileKey(lane), 0L);
+    }
+
+    private void clearLane(SessionLanePool.Lane lane) {
+        preferences.edit().remove(profileKey(lane)).remove(timeKey(lane)).apply();
+    }
+
+    private static String profileKey(SessionLanePool.Lane lane) {
+        return "profile_" + lane.name();
+    }
+
+    private static String timeKey(SessionLanePool.Lane lane) {
+        return "assigned_at_" + lane.name();
+    }
+}
