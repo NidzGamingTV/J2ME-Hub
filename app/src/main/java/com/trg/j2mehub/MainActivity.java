@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("SINGLE HUB  ·  MULTI-ACCOUNT TABS  ·  TRIAL 1.2.1", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  DYNAMIC MULTI-SESSION  ·  TRIAL 1.3.0", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
