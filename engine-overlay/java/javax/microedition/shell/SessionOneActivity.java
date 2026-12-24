@@ -1,5 +1,6 @@
 package javax.microedition.shell;
 
+import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
 
@@ -23,7 +24,8 @@ public final class SessionOneActivity extends MicroActivity {
 
     private void notifyHubSessionExited() {
         Intent exited = new Intent(SessionProcessManager.ACTION_SESSION_EXITED);
-        exited.setPackage(getPackageName());
+        exited.setComponent(new ComponentName(getPackageName(),
+                "com.trg.j2mehub.runtime.SessionExitedReceiver"));
         exited.putExtra(SessionProcessManager.EXTRA_LANE, "PRIMARY");
         exited.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
         sendBroadcast(exited);
