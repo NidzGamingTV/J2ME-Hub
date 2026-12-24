@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Verify J2ME Hub Trial 1.0
+    name: Verify J2ME Hub Trial 1.1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,7 +42,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.0-debug
+          name: J2ME-Hub-Trial-1.1-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -50,6 +50,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.0-diagnostics
+          name: J2ME-Hub-Trial-1.1-diagnostics
           path: app/build/reports/**
           if-no-files-found: ignore
