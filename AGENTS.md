@@ -5,5 +5,9 @@
 - Assign every trial a unique identifier; never reuse a failed trial number.
 - Preserve profile records and JAR references through additive database migrations.
 - Do not claim simultaneous multi-session support until per-account runtime isolation and device tests pass.
+- Mandatory product architecture: exactly ONE J2ME Hub Activity/task and ONE J2ME Hub entry in Android Recent Apps. All game/account tabs must be rendered and switched inside the Hub's own view tree.
+- Never create one top-level Android Activity/task per account tab. The current SessionOneActivity/SessionTwoActivity two-task prototype is rejected as the final tab architecture.
+- Isolated worker processes are allowed only if they expose a hostable view/surface or an equivalent in-Hub rendering bridge; workers must not create their own Recent Apps cards.
+- Closing a tab must not delete its saved profile, Game Vault JAR, RMS or game saves.
 - Keep emulator-specific code behind J2meEngineBridge until a separately reviewed adapter is ready.
 - Do not commit signing keys, credentials, private game archives, or user saves.
