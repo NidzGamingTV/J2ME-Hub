@@ -19,4 +19,5 @@
     <string name="profile_vault_needs_conversion">LEGACY JAR · %1$s · NEEDS VAULT CONVERSION</string>
     <string name="profile_no_vault_game">No Game Vault game assigned</string>
     <string name="profile_selected_game">Game: %1$s</string>
+    <string name="vault_ready_count">%1$d/%2$d</string>
 </resources>
