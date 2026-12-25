@@ -138,12 +138,14 @@ public final class MainActivity extends Activity {
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
         refreshSessionCapacityCard();
+        refreshGameVaultCard();
         recoverOpenSessions();
     }
 
 
     @Override
     protected void onDestroy() {
+        dismissVaultImportProgress();
         importExecutor.shutdown();
         if (accountStore != null) {
             accountStore.close();
@@ -481,7 +483,21 @@ public final class MainActivity extends Activity {
                     .setMessage("The current tab will close. This profile's RMS and session data will be kept.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Change game", (dialog, which) -> {
-                        if (tabController.isOpen(profile.id)) closeProfileTab(profile.id);
+                        if (tabController.isOpen(profile.id)) {
+                            closeProfileTab(profile.id);
+                        } else {
+                            long generation = sessionProcessManager.getGeneration(lane, profile.id);
+                            sessionRecoveryStore.markStopped(profile.id);
+                            sessionControlStore.clear(profile.id);
+                            com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profile.id);
+                            attachedSessionSurfaces.remove(profile.id);
+                            resetSessionSurface(profile.id);
+                            Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                                    .setPackage(getPackageName())
+                                    .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id)
+                                    .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+                            sendBroadcast(close);
+                        }
                         assign.run();
                     })
                     .show();
