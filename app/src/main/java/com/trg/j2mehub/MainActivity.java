@@ -284,13 +284,14 @@ public final class MainActivity extends Activity {
 
     private LinearLayout buildPersistentSessionDock() {
         LinearLayout dock = panel();
+        LinearLayout tabToolbar = new LinearLayout(this);
+        tabToolbar.setGravity(Gravity.CENTER_VERTICAL);
 
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = text("TABS", 10, GOLD, true);
-        toolbar.addView(label, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sessionModeButton = button("MAXIMIZE", PANEL_ALT, FG);
+        sessionModeButton = button("MAX", PANEL_ALT, FG);
+        sessionModeButton.setTextSize(9);
+        sessionModeButton.setMinWidth(0);
+        sessionModeButton.setMinimumWidth(0);
+        sessionModeButton.setPadding(dp(4), 0, dp(4), 0);
         sessionModeButton.setOnClickListener(v -> {
             if (tabController.isMaximized()) {
                 minimizeActiveTab();
@@ -298,9 +299,9 @@ public final class MainActivity extends Activity {
                 resumeSelectedSession();
             }
         });
-        toolbar.addView(sessionModeButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
-        dock.addView(toolbar);
+        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(dp(70), dp(34));
+        managerParams.setMargins(dp(2), 0, dp(4), 0);
+        tabToolbar.addView(sessionModeButton, managerParams);
 
         tabStrip = new AccountTabStrip(this);
         tabStrip.setListener(new AccountTabStrip.Listener() {
@@ -314,20 +315,22 @@ public final class MainActivity extends Activity {
                 closeProfileTab(profileId);
             }
         });
-        addTop(dock, tabStrip, 5);
+        tabToolbar.addView(tabStrip, new LinearLayout.LayoutParams(
+                0, dp(42), 1f));
+        dock.addView(tabToolbar);
 
         sessionSurfaceFrame = new FrameLayout(this);
-        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
+        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(10)));
         LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        surfaceParams.topMargin = dp(5);
+        surfaceParams.topMargin = dp(3);
         dock.addView(sessionSurfaceFrame, surfaceParams);
         sessionSurfaceFrame.setVisibility(View.GONE);
         dock.setVisibility(View.GONE);
         return dock;
     }
 
-    private ScrollView createPageScroll() {
+        private ScrollView createPageScroll() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -1751,7 +1754,7 @@ public final class MainActivity extends Activity {
                     ? View.VISIBLE : View.GONE);
         }
         if (sessionModeButton != null) {
-            sessionModeButton.setText(maximized ? "MIN" : "MAX");
+            sessionModeButton.setText(maximized ? "ACCTS" : "MAX");
             sessionModeButton.setContentDescription(
                     maximized ? "Minimize the current game tab" : "Maximize the selected game tab");
         }
