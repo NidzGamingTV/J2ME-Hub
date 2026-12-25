@@ -83,7 +83,8 @@ public final class GameVault {
             JarArchiveValidator.validate(temp);
             String hash = toHex(digest.digest());
             File destination = new File(vaultDir, hash + ".jar");
-            if (destination.isFile() && destination.length() == totalBytes) {
+            if (destination.isFile() && destination.length() == totalBytes
+                    && hash.equals(sha256File(destination))) {
                 if (!temp.delete()) temp.deleteOnExit();
             } else {
                 if (destination.exists() && !destination.delete()) {
@@ -371,6 +372,16 @@ public final class GameVault {
         } catch (NoSuchAlgorithmException error) {
             throw new IOException("SHA-256 is unavailable on this device.", error);
         }
+    }
+
+    private static String sha256File(File file) throws IOException {
+        MessageDigest digest = sha256Digest();
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(file))) {
+            byte[] buffer = new byte[32 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        return toHex(digest.digest());
     }
 
     private static String toHex(byte[] bytes) {
