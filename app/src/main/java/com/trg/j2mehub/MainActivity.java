@@ -3,7 +3,6 @@ package com.trg.j2mehub;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
-import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
@@ -95,7 +94,7 @@ public final class MainActivity extends Activity {
     private TextView capacitySummary;
     private TextView storageSummary;
     private TextView vaultSummary;
-    private ProgressDialog vaultImportProgress;
+    private AlertDialog vaultImportProgress;
     private String activeGroupFilter = "";
     private String profileSearchQuery = "";
     private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
@@ -400,18 +399,18 @@ public final class MainActivity extends Activity {
 
     private void showVaultImportProgress() {
         dismissVaultImportProgress();
-        ProgressBar progress = new ProgressBar(this);
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(24), dp(18), dp(24), dp(10));
-        addTop(container, text("Validating and converting this JAR for reuse by profiles...",
-                13, FG, false), 0);
+        container.setPadding(dp(24), dp(18), dp(24), dp(16));
+        addTop(container, text(getString(R.string.vault_conversion_wait), 13, FG, false), 0);
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
         addTop(container, progress, 14);
-        vaultImportProgress = new ProgressDialog(this);
-        vaultImportProgress.setTitle("Game Vault");
-        vaultImportProgress.setMessage(getString(R.string.vault_conversion_wait));
-        vaultImportProgress.setIndeterminate(true);
-        vaultImportProgress.setCancelable(false);
+        vaultImportProgress = new AlertDialog.Builder(this)
+                .setTitle("Game Vault")
+                .setView(container)
+                .setCancelable(false)
+                .create();
         vaultImportProgress.show();
     }
 
@@ -1846,31 +1845,47 @@ public final class MainActivity extends Activity {
         sendBroadcast(update);
     }
 
-    private void openJarPicker(long profileId) {
-        jarTargetProfileId = profileId;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "application/java-archive", "application/java",
-                "application/x-java-archive", "application/octet-stream"
-        });
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try {
-            startActivityForResult(intent, REQUEST_PICK_JAR);
-        } catch (Exception error) {
-            Toast.makeText(this, "No file picker is available on this device.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        if (requestCode == REQUEST_IMPORT_VAULT_JAR) {
+            try {
+                getContentResolver().takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // Vault copies the source into app-private storage immediately.
+            }
+            showVaultImportProgress();
+            importExecutor.execute(() -> {
+                Exception failure = null;
+                VaultGame prepared = null;
+                try {
+                    GameAsset asset = new GameVault(getApplicationContext()).importJar(uri);
+                    prepared = prepareVaultGame(new GameVault(getApplicationContext()), asset, "");
+                } catch (Exception error) {
+                    failure = error;
+                }
+                VaultGame result = prepared;
+                Exception error = failure;
+                mainHandler.post(() -> {
+                    dismissVaultImportProgress();
+                    refreshGameVaultCard();
+                    refreshSessionCapacityCard();
+                    if (error != null) {
+                        Toast.makeText(this, "Game Vault import/conversion failed: "
+                                + safeMessage(error), Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "Converted game saved in Game Vault: "
+                                + result.title, Toast.LENGTH_LONG).show();
+                        showVaultGameDetails(result);
+                    }
+                });
+            });
+            return;
+        }
         if (requestCode == REQUEST_EXPORT_DIAGNOSTICS) {
             Toast.makeText(this, "Preparing diagnostics report...",
                     Toast.LENGTH_SHORT).show();
@@ -1933,41 +1948,6 @@ public final class MainActivity extends Activity {
             });
             return;
         }
-        if (requestCode != REQUEST_PICK_JAR) return;
-        final long profileId = jarTargetProfileId;
-        jarTargetProfileId = -1L;
-        try {
-            getContentResolver().takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException ignored) {
-            // The app-private copy below only needs the temporary picker grant.
-        }
-        Toast.makeText(this, "Importing JAR into private Game Vault...",
-                Toast.LENGTH_SHORT).show();
-        importExecutor.execute(() -> {
-            try {
-                GameAsset asset = new GameVault(getApplicationContext()).importJar(uri);
-                mainHandler.post(() -> {
-                    if (accountStore == null || isFinishing()) return;
-                    int updated = accountStore.setJarAsset(profileId, uri.toString(), asset);
-                    if (updated > 0) {
-                        Toast.makeText(this, "JAR copied to private Game Vault.",
-                                Toast.LENGTH_SHORT).show();
-                        refreshProfileCards();
-                    } else {
-                        Toast.makeText(this, "Profile no longer exists; vault copy retained.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-            } catch (Exception error) {
-                mainHandler.post(() -> {
-                    if (isFinishing()) return;
-                    String message = error.getMessage() == null
-                            ? "JAR import failed." : error.getMessage();
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                });
-            }
-        });
     }
 
     private String formatSize(long bytes) {
