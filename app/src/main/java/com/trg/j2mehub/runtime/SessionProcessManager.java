@@ -134,8 +134,16 @@ public final class SessionProcessManager {
         // Reconciliation may already have cleared the now-dead worker's lane.
         // The persisted generation is retained as a tombstone, so a delayed
         // clean-exit event can still stop recovery unless a newer worker owns it.
+        boolean reassignedElsewhere = false;
+        for (SessionLanePool.Lane candidate : SessionLanePool.Lane.values()) {
+            if (candidate != lane && prefs.getLong(profileKey(candidate), 0L) == profileId) {
+                reassignedElsewhere = true;
+                break;
+            }
+        }
         boolean sameLease = currentGeneration > 0L && currentGeneration == generation
-                && (currentProfileId == profileId || currentProfileId == 0L);
+                && (currentProfileId == profileId
+                || (currentProfileId == 0L && !reassignedElsewhere));
         if (sameLease) {
             if (currentProfileId == profileId) {
                 prefs.edit().remove(key).remove(timeKey(lane)).apply();
