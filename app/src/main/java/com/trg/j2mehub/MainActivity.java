@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.os.Bundle;
 import android.os.Message;
 import android.os.Messenger;
@@ -33,6 +35,7 @@ import android.widget.Toast;
 import com.trg.j2mehub.data.AccountProfile;
 import com.trg.j2mehub.data.AccountProfileRules;
 import com.trg.j2mehub.data.AccountStore;
+import com.trg.j2mehub.data.ProfileLibraryQuery;
 import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
 import com.trg.j2mehub.data.ProfileSettings;
@@ -90,6 +93,9 @@ public final class MainActivity extends Activity {
     private TextView capacitySummary;
     private TextView storageSummary;
     private String activeGroupFilter = "";
+    private String profileSearchQuery = "";
+    private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
+    private Button profileSortButton;
     private int visibleProfileCount = 20;
     private boolean bulkStoppingSessions;
     private final Set<Long> launchesInProgress = new HashSet<>();
@@ -325,6 +331,9 @@ public final class MainActivity extends Activity {
     }
 
     private View buildSectionHeader() {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = text("Account Library", 19, FG, true);
@@ -343,7 +352,60 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         addParams.leftMargin = dp(8);
         row.addView(add, addParams);
-        return row;
+        section.addView(row);
+
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        EditText search = input("Search account, game, IGN or group");
+        search.setContentDescription("Search saved profiles");
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) { }
+
+            @Override
+            public void afterTextChanged(Editable value) {
+                profileSearchQuery = value == null ? "" : value.toString();
+                visibleProfileCount = 20;
+                refreshProfileCards();
+            }
+        });
+        searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        profileSortButton = button("Sort: Recent", PANEL_ALT, FG);
+        profileSortButton.setContentDescription("Sort saved profiles");
+        profileSortButton.setOnClickListener(v -> showProfileSortDialog());
+        LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+        sortParams.leftMargin = dp(8);
+        searchRow.addView(profileSortButton, sortParams);
+        addTop(section, searchRow, 10);
+        return section;
+    }
+
+    private void showProfileSortDialog() {
+        ProfileLibraryQuery.SortMode[] modes = ProfileLibraryQuery.SortMode.values();
+        String[] labels = new String[modes.length];
+        int selected = 0;
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = modes[i].getLabel();
+            if (modes[i] == profileSortMode) selected = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Sort saved profiles")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    profileSortMode = modes[which];
+                    if (profileSortButton != null) {
+                        profileSortButton.setText("Sort: " + profileSortMode.getShortLabel());
+                    }
+                    visibleProfileCount = 20;
+                    refreshProfileCards();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private View buildSummary(int count) {
@@ -729,22 +791,20 @@ public final class MainActivity extends Activity {
 
     private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
-        List<AccountProfile> profiles = accountStore.getAll();
-        if (profileCountView != null) profileCountView.setText(String.valueOf(profiles.size()));
+        List<AccountProfile> allProfiles = accountStore.getAll();
+        if (profileCountView != null) profileCountView.setText(String.valueOf(allProfiles.size()));
         profileCardsContainer.removeAllViews();
-        if (!activeGroupFilter.isEmpty()) {
-            java.util.ArrayList<AccountProfile> filtered = new java.util.ArrayList<>();
-            for (AccountProfile profile : profiles) {
-                if (activeGroupFilter.equals(profile.groupName)) filtered.add(profile);
-            }
-            profiles = filtered;
-        }
+
+        List<AccountProfile> profiles = ProfileLibraryQuery.filterAndSort(
+                allProfiles, profileSearchQuery, activeGroupFilter, profileSortMode);
         if (profiles.isEmpty()) {
-            TextView empty = text(activeGroupFilter.isEmpty()
-                    ? "No accounts yet." : "No profiles in this group.",
-                    13, MUTED, false);
-            addTop(profileCardsContainer, empty, 4);
-            if (activeGroupFilter.isEmpty()) {
+            boolean noSavedProfiles = allProfiles.isEmpty();
+            boolean noFilters = profileSearchQuery.trim().isEmpty() && activeGroupFilter.isEmpty();
+            String emptyMessage = noSavedProfiles
+                    ? "No accounts yet."
+                    : "No profiles match the current search or group filter.";
+            addTop(profileCardsContainer, text(emptyMessage, 13, MUTED, false), 4);
+            if (noSavedProfiles && noFilters) {
                 addTop(profileCardsContainer, buildEmptyState(), 0);
             }
         } else {
