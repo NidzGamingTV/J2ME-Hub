@@ -25,8 +25,12 @@ public final class PerformancePolicy {
         }
 
         if (available < 384L) return 1;
-        if (available < 640L) return Math.min(limit, 2);
-        if (available < 896L) return Math.min(limit, 3);
+        if (available < 640L) limit = Math.min(limit, 2);
+        else if (available < 896L) limit = Math.min(limit, 3);
+
+        if (device.powerSaveMode) limit = Math.min(limit, 2);
+        if (device.thermalStatus >= 4) return 1;
+        if (device.thermalStatus >= 3) limit = Math.min(limit, 2);
         return Math.max(1, Math.min(MAX_CONFIGURED_SESSIONS, limit));
     }
 
