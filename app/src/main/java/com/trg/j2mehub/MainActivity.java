@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_PROFILE = 4102;
     private static final int REQUEST_IMPORT_BACKUP = 4103;
     private static final int REQUEST_EXPORT_DIAGNOSTICS = 4104;
+    private static final int REQUEST_POST_NOTIFICATIONS = 4105;
     private static final int BG = Color.rgb(9, 11, 16);
     private static final int PANEL = Color.rgb(20, 24, 33);
     private static final int PANEL_ALT = Color.rgb(28, 33, 44);
@@ -497,8 +498,14 @@ public final class MainActivity extends Activity {
         Button backup = button("Export full profile backup", PANEL_ALT, FG);
         backup.setOnClickListener(v -> openBackupExporter(profile));
         addTop(card, backup, 6);
-        Button schedule = button("Schedule launch reminder", PANEL_ALT, FG);
-        schedule.setOnClickListener(v -> showScheduleDialog(profile));
+        boolean reminderScheduled =
+                com.trg.j2mehub.runtime.ScheduledLaunchScheduler.isScheduled(this, profile.id);
+        Button schedule = button(reminderScheduled ? "Manage launch reminder" : "Schedule launch reminder",
+                PANEL_ALT, FG);
+        schedule.setOnClickListener(v -> {
+            if (reminderScheduled) showScheduledReminderDialog(profile);
+            else showScheduleDialog(profile);
+        });
         addTop(card, schedule, 6);
         if (live) {
             Button pause = button(paused ? "Resume session" : "Pause session",
@@ -1174,10 +1181,19 @@ public final class MainActivity extends Activity {
                             this, profile.id, profile.displayName, when);
                     boolean notificationsEnabled =
                             androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
-                    Toast.makeText(this, notificationsEnabled
-                                    ? "Launch reminder scheduled."
-                                    : "Reminder scheduled, but Android notifications are disabled.",
-                            Toast.LENGTH_LONG).show();
+                    if (!notificationsEnabled && Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                                REQUEST_POST_NOTIFICATIONS);
+                    } else if (!notificationsEnabled) {
+                        Toast.makeText(this,
+                                "Reminder scheduled. Enable notifications in Android Settings to see it.",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "Launch reminder scheduled.",
+                                Toast.LENGTH_LONG).show();
+                    }
                 } catch (Exception error) {
                     Toast.makeText(this, "Unable to schedule: " + safeMessage(error),
                             Toast.LENGTH_LONG).show();
@@ -1188,6 +1204,23 @@ public final class MainActivity extends Activity {
         }, calendar.get(java.util.Calendar.YEAR),
                 calendar.get(java.util.Calendar.MONTH),
                 calendar.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void showScheduledReminderDialog(AccountProfile profile) {
+        new AlertDialog.Builder(this)
+                .setTitle("Scheduled reminder")
+                .setItems(new String[]{"Cancel reminder", "Reschedule reminder"}, (dialog, which) -> {
+                    if (which == 0) {
+                        com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
+                        refreshProfileCards();
+                        Toast.makeText(this, "Scheduled reminder cancelled.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
+                        showScheduleDialog(profile);
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void handleScheduledLaunch(Intent intent) {
@@ -1526,6 +1559,7 @@ public final class MainActivity extends Activity {
                         "' from this device? This does not delete the original JAR file.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove", (dialog, which) -> {
+                    com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
                     closeProfileTab(profile.id);
                     accountStore.delete(profile.id);
                     refreshProfileCards();
