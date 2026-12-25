@@ -39,6 +39,8 @@ public final class HubDiagnosticsExporter {
         report.append("Available RAM MB: ").append(device.getAvailableRamMb()).append('\n');
         report.append("CPU cores: ").append(device.processorCount).append('\n');
         report.append("Low RAM device: ").append(device.lowRamDevice).append('\n');
+        report.append("Battery saver: ").append(device.powerSaveMode).append('\n');
+        report.append("Thermal status: ").append(device.thermalStatus).append('\n');
         report.append("App heap limit MB: ").append(device.appHeapLimitMb).append('\n');
         report.append("Performance mode: ").append(preferences.getMode()).append('\n');
         report.append("Manual session cap: ").append(preferences.getManualSessionLimit()).append('\n');
