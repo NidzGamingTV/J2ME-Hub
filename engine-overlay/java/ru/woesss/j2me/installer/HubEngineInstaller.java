@@ -73,10 +73,13 @@ public final class HubEngineInstaller {
 
             File installedHashFile = new File(preparedVaultRoot, ".j2mehub-installed-jar.sha256");
             String requestedHash = sha256(jarFile);
+            AppItem existingItem = installer.getExistsApp();
             boolean contentChanged = !requestedHash.equals(readText(installedHashFile));
+            boolean convertedFilesMissing = existingItem == null
+                    || !hasConvertedFiles(new File(existingItem.getPathExt()));
             boolean mustInstall = status == AppInstaller.STATUS_NEW
                     || status == AppInstaller.STATUS_NEWEST
-                    || (status == AppInstaller.STATUS_EQUAL && contentChanged);
+                    || (status == AppInstaller.STATUS_EQUAL && (contentChanged || convertedFilesMissing));
 
             if (status != AppInstaller.STATUS_NEW
                     && status != AppInstaller.STATUS_NEWEST
@@ -167,9 +170,7 @@ public final class HubEngineInstaller {
 
             File marker = new File(sessionRoot, ".j2mehub-vault-game.sha256");
             boolean sameGame = game.asset.sha256.equals(readText(marker));
-            boolean destinationReady = new File(destinationDirectory, "converted.dex").isFile()
-                    && new File(destinationDirectory, "res.jar").isFile()
-                    && new File(destinationDirectory, "converted.dex.conf").isFile();
+            boolean destinationReady = hasConvertedFiles(destinationDirectory);
             if (!sameGame || !destinationReady) {
                 if (destinationDirectory.exists() && !FileUtils.deleteDirectory(destinationDirectory)) {
                     throw new IOException("Unable to replace the profile's previous converted game files.");
@@ -226,11 +227,18 @@ public final class HubEngineInstaller {
                 root.getAbsolutePath(), item.getPath(), item.getAuthor(), item.getVersion());
     }
 
+    private static boolean hasConvertedFiles(File directory) {
+        return directory != null && directory.isDirectory()
+                && new File(directory, "converted.dex").isFile()
+                && new File(directory, "converted.dex").length() > 0L
+                && new File(directory, "res.jar").isFile()
+                && new File(directory, "res.jar").length() > 0L
+                && new File(directory, "converted.dex.conf").isFile()
+                && new File(directory, "converted.dex.conf").length() > 0L;
+    }
+
     private static void validateConvertedDirectory(File directory) throws IOException {
-        if (directory == null || !directory.isDirectory()
-                || !new File(directory, "converted.dex").isFile()
-                || !new File(directory, "res.jar").isFile()
-                || !new File(directory, "converted.dex.conf").isFile()) {
+        if (!hasConvertedFiles(directory)) {
             throw new IOException("The Vault entry does not contain a complete converted J2ME game.");
         }
     }
