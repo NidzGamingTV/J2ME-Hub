@@ -129,9 +129,15 @@ public final class SessionProcessManager {
         String key = profileKey(lane);
         long currentProfileId = prefs.getLong(key, 0L);
         long currentGeneration = prefs.getLong(generationKey(lane), 0L);
-        if (SessionLeaseToken.matches(currentProfileId, profileId,
-                currentGeneration, generation)) {
-            prefs.edit().remove(key).remove(timeKey(lane)).apply();
+        // Reconciliation may already have cleared the now-dead worker's lane.
+        // The persisted generation is retained as a tombstone, so a delayed
+        // clean-exit event can still stop recovery unless a newer worker owns it.
+        boolean sameLease = currentGeneration > 0L && currentGeneration == generation
+                && (currentProfileId == profileId || currentProfileId == 0L);
+        if (sameLease) {
+            if (currentProfileId == profileId) {
+                prefs.edit().remove(key).remove(timeKey(lane)).apply();
+            }
             SessionRecoveryStore.markStopped(context, profileId);
             new SessionHealthStore(context).markCleanExit(profileId);
         }
