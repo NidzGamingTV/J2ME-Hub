@@ -346,6 +346,25 @@ def patch_runtime() -> None:
     )
     activity_path.write_text(activity, encoding="utf-8")
 
+    # A hidden SurfaceView can release its child SurfacePackage while the
+    # KEEP_ALIVE MIDlet process continues farming. Explicitly release the
+    # worker-side SurfaceControlViewHost after its background render settings
+    # are applied; a later onNewIntent attaches a fresh host token.
+    worker_activity_dir = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell"
+    for worker_path in sorted(worker_activity_dir.glob("Session*Activity.java")):
+        worker_activity = worker_path.read_text(encoding="utf-8")
+        receiver_settings_end = "                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));"
+        worker_activity = replace_once(
+            worker_activity,
+            receiver_settings_end,
+            receiver_settings_end + f'''
+                if (intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, false)) {{
+                    HubSurfaceHost.release({worker_path.stem}.this);
+                }}''',
+            f"release background display host for {worker_path.stem}",
+        )
+        worker_path.write_text(worker_activity, encoding="utf-8")
+
     loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
     loader = loader_path.read_text(encoding="utf-8")
     loader = replace_once(
