@@ -1178,9 +1178,6 @@ public final class MainActivity extends Activity {
         close.setOnClickListener(v -> closeProfileSession(profile.id));
         addProfileAction(actions, close, 0.95f);
 
-        Button more = compactAction("More", PANEL, FG);
-        more.setOnClickListener(v -> showProfileActionsDialog(profile));
-        addProfileAction(actions, more, 0.9f);
         addTop(card, actions, 5);
 
         card.setOnLongClickListener(v -> {
