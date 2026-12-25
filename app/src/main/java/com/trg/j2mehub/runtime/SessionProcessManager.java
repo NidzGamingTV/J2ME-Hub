@@ -4,7 +4,9 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Reserves one process lane per account profile. Assignments are persisted so
@@ -62,7 +64,8 @@ public final class SessionProcessManager {
     }
 
     public synchronized SessionLanePool.Lane findLane(long profileId) {
-        reconcile();
+        // Reconciliation is performed on resume and before allocation/counting.
+        // Avoid a full ActivityManager process scan for every profile card lookup.
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
             if (getProfile(lane) == profileId) return lane;
         }
@@ -101,9 +104,11 @@ public final class SessionProcessManager {
 
     public synchronized void reconcile() {
         long now = System.currentTimeMillis();
+        Set<String> runningProcessNames = getRunningProcessNames();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
             long profileId = getProfile(lane);
-            if (profileId == 0L || isProcessAlive(lane)) continue;
+            String expectedProcessName = appContext.getPackageName() + lane.getProcessSuffix();
+            if (profileId == 0L || runningProcessNames.contains(expectedProcessName)) continue;
 
             long assignedAt = preferences.getLong(timeKey(lane), 0L);
             long lastStart = healthStore.getLastStart(profileId);
@@ -158,15 +163,23 @@ public final class SessionProcessManager {
     }
 
     public synchronized boolean isProcessAlive(SessionLanePool.Lane lane) {
-        if (activityManager == null) return false;
+        if (lane == null) return false;
+        return getRunningProcessNames().contains(
+                appContext.getPackageName() + lane.getProcessSuffix());
+    }
+
+    private Set<String> getRunningProcessNames() {
+        Set<String> names = new HashSet<>();
+        if (activityManager == null) return names;
         List<ActivityManager.RunningAppProcessInfo> processes =
                 activityManager.getRunningAppProcesses();
-        if (processes == null) return false;
-        String expected = appContext.getPackageName() + lane.getProcessSuffix();
+        if (processes == null) return names;
         for (ActivityManager.RunningAppProcessInfo process : processes) {
-            if (expected.equals(process.processName)) return true;
+            if (process != null && process.processName != null) {
+                names.add(process.processName);
+            }
         }
-        return false;
+        return names;
     }
 
     private long getProfile(SessionLanePool.Lane lane) {
