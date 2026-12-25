@@ -13,7 +13,7 @@ Trial 1.8.4 continues the cumulative feature suite built on Trial 1.2.1 and the 
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
 - Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
-- Safe Game Vault maintenance removes only stale temporary import/metadata fragments. Valid source JARs and converted Vault games are retained until explicit deletion, and assigned games cannot be deleted.
+- Safe Game Vault maintenance removes only stale temporary import/metadata fragments. Valid source JARs and converted Vault games are retained until explicit deletion; assigned games and any unassigned Vault entry are protected while workers are still reserved.
 - Per-profile key macro recording/playback for Android key events delivered to the worker Activity.
 - Scheduled launch reminders that notify the user and open the Hub when tapped.
 - A diagnostics report for device memory, thermal/battery-saver state, worker slots, per-profile uptime, crash/recovery history, saved profiles and storage use.
