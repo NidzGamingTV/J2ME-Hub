@@ -16,7 +16,8 @@
 4. Save Vault metadata (SHA-256, source filename, title, vendor, version and converted engine path).
 5. Browse the Vault and select a ready converted game when creating a profile, or change the game assigned to an existing profile.
 6. At profile launch, point the worker directly at the immutable converted application directory in Game Vault. Do not copy converted files or run JAR dex conversion again for an already-prepared Vault entry.
-7. Create/retain each profile's own J2ME configuration and RMS/data directories beneath its session root.
+7. Create/retain each profile's own J2ME configuration, shader/soundbank and RMS/data directories beneath its session root.
+8. Optimized DEX cache is keyed by Hub app version, profile-root ID and Vault SHA-256. A profile restart can reuse its cache; other profiles never clear or overwrite it.
 
 Older profiles that already have a raw JAR in Game Vault are migrated lazily: the first launch converts that hash into the central Vault; subsequent profiles using the same JAR reuse the prepared game.
 
@@ -54,6 +55,8 @@ Do not mark an item passed without installing Trial 1.8.4 and performing the act
 | Launch first profile | Its private worker starts and its own RMS/config path is used | NOT RUN |
 | Launch second profile with same game | Reads the same immutable Vault conversion directly; no dex conversion or converted-file copy | NOT RUN |
 | Compare first and second profile RMS/config | Each profile's saves and settings remain isolated despite sharing read-only game assets | NOT RUN |
+| Launch profiles A and B with the same Vault game concurrently | Separate optimized DEX cache directories; launching B does not delete A's cache | NOT RUN |
+| Restart profile A with same Vault game | Existing profile/version/game DEX cache is reused; no second copy occurs | NOT RUN |
 | Change a profile to another Vault game | Worker closes cleanly; RMS remains; new Vault game is selected | NOT RUN |
 | Select a game that still needs conversion | It is not offered in the ready-game picker | NOT RUN |
 | Launch a legacy raw-JAR profile | One-time Vault conversion occurs; next launch reuses it | NOT RUN |
