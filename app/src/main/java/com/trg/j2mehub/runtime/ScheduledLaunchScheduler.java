@@ -34,6 +34,16 @@ public final class ScheduledLaunchScheduler {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending);
     }
 
+    public static boolean isScheduled(Context context, long profileId) {
+        if (context == null || profileId <= 0L) return false;
+        Intent intent = new Intent(context, ScheduledLaunchReceiver.class)
+                .setAction("com.trg.j2mehub.SCHEDULED_LAUNCH")
+                .setData(Uri.parse("j2mehub://scheduled/" + profileId));
+        PendingIntent pending = PendingIntent.getBroadcast(context, requestCode(profileId),
+                intent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        return pending != null;
+    }
+
     public static void cancel(Context context, long profileId) {
         if (context == null || profileId <= 0L) return;
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
