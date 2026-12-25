@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build J2ME Hub Trial 1.8.0 complete low-end feature suite
+    name: Build J2ME Hub Trial 1.8.1 compatibility and lint repair
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -61,7 +61,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.8.0-complete-feature-suite-debug
+          name: J2ME-Hub-Trial-1.8.1-compatibility-lint-debug
           path: engine/J2ME-Loader/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -70,7 +70,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.8.0-complete-feature-suite-diagnostics
+          name: J2ME-Hub-Trial-1.8.1-compatibility-lint-diagnostics
           path: |
             engine/J2ME-Loader/app/build/reports/**
             engine/J2ME-Loader/dexlib/build/reports/**
