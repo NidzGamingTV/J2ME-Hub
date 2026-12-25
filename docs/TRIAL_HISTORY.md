@@ -10,7 +10,8 @@
 | 1.8.1 | 2026-12-25 | API compatibility and Hub lint repair | GitHub Actions run #138 passed unit tests, lint and integrated debug APK assembly; physical-device tests not run |
 | 1.8.2 | 2026-12-25 | Remove adaptive and manual concurrency caps; retain all six fixed worker lanes and per-profile customization | CI run #141 passed unit tests, Android lint, Hub lint and APK assembly; physical-device tests NOT RUN |
 | 1.8.3 | 2026-12-25 | Add local profile search across account/game/IGN/group and sort modes while preserving group filtering and pagination | CI run #142 passed unit tests, Android lint, Hub lint and APK assembly; physical-device tests NOT RUN |
-| 1.8.4 | 2026-12-25 | Central pre-converted Game Vault; profiles load shared immutable converted assets directly; config, RMS/data and optimized DEX caches remain profile-specific | Source changes committed; CI validation pending; physical launch-time performance and device isolation tests NOT RUN |
+| 1.8.4 | 2026-12-25 | Central pre-converted Game Vault; profiles load shared immutable converted assets directly; config, RMS/data and optimized DEX caches remain profile-specific | CI run #159 passed unit tests, Android lint, Hub-owned lint and integrated APK assembly; physical launch-time performance and device isolation tests NOT RUN |
+| 1.8.5 | 2026-12-25 | Reorganize the app into Home, Profiles, Game Vault and Tools pages; simplify profile cards and group advanced actions in Manage profile | UI source and trial identity committed; CI validation pending; physical-device navigation, screen fit and session-surface continuity tests NOT RUN |
 
 ## Trial 1.0 record
 
