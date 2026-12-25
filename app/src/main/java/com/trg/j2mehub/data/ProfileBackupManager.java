@@ -107,6 +107,10 @@ public final class ProfileBackupManager {
             String settings = bounded(metadata.getProperty("settings"), "v1;20;0.85;true;false;75,AUTO", 500);
 
             GameAsset asset = new GameVault(context).importJarFile(jarFile);
+            String expectedHash = metadata.getProperty("jar_sha256", "");
+            if (!expectedHash.isEmpty() && !expectedHash.equalsIgnoreCase(asset.sha256)) {
+                throw new IOException("The restored JAR does not match the backup's recorded SHA-256.");
+            }
             String restoredName = displayName + " (restored)";
             newProfileId = store.add(restoredName, gameTitle, inGameName, groupName);
             store.setJarAsset(newProfileId, null, asset);
@@ -195,7 +199,9 @@ public final class ProfileBackupManager {
             if (child.isDirectory()) {
                 addDirectory(zip, root, child, prefix);
             } else if (child.isFile()) {
-                String relative = root.toPath().relativize(child.toPath()).toString()
+                String rootPath = root.getCanonicalPath() + File.separator;
+                String childPath = child.getCanonicalPath();
+                String relative = childPath.substring(rootPath.length())
                         .replace(File.separatorChar, '/');
                 addFile(zip, child, prefix + relative);
             }
