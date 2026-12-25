@@ -4,6 +4,11 @@
 |---|---|---|---|
 | 1.0 | 2026-12-24 | Standalone Android foundation, local account profiles, JAR URI attachment, engine boundary, unit tests, and GitHub Actions | Merged to main; GitHub Actions runs #16, #17 and #18 passed; user screenshot confirms three profiles with JAR linked; restart persistence and emulator execution remain unverified |
 | 1.1 | 2026-12-24 | Pin and wire J2ME Loader engine module, private JAR Game Vault, game install/launch adapter, two isolated process activities, persisted lane manager, and CI | Integrated CI run #80 passed; user device recording exposed a new-JAR launch failure; corrected in Trial 1.1.1 |
+| 1.2.1 | 2026-12-25 | Isolated per-profile session storage and recovery registry | Implemented in feature branch; physical multi-session isolation still requires device testing |
+| 1.3.0 | 2026-12-25 | Six isolated worker processes inside one Hub task | CI-validated; user confirmed two games and one J2ME Hub Recent Apps entry; 3–6 session stability remains unverified |
+| 1.8.0 | 2026-12-25 | Cumulative low-end feature suite: Game Vault backup/restore, session controls, macros, reminders, diagnostics and per-profile customization | Automated feature suite added; physical-device acceptance matrix remains NOT RUN |
+| 1.8.1 | 2026-12-25 | API compatibility and Hub lint repair | GitHub Actions run #138 passed unit tests, lint and integrated debug APK assembly; physical-device tests not run |
+| 1.8.2 | 2026-12-25 | Remove adaptive and manual concurrency caps; retain all six fixed worker lanes and per-profile customization | Source changes committed; CI and APK validation pending; physical-device tests NOT RUN |
 
 ## Trial 1.0 record
 
