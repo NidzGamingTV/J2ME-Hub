@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -32,6 +33,7 @@ import com.trg.j2mehub.data.AccountProfileRules;
 import com.trg.j2mehub.data.AccountStore;
 import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
+import com.trg.j2mehub.data.ProfileSettings;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
@@ -84,6 +86,7 @@ public final class MainActivity extends Activity {
     private PerformanceSettingsStore performanceSettingsStore;
     private DevicePerformanceMonitor performanceMonitor;
     private TextView performanceSummary;
+    private String activeGroupFilter = "";
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -259,9 +262,16 @@ public final class MainActivity extends Activity {
         TextView heading = text("Account Library", 19, FG, true);
         row.addView(heading, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button groups = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
+                PANEL_ALT, FG);
+        groups.setOnClickListener(v -> showGroupFilterDialog());
+        row.addView(groups);
         Button add = button("Add profile", ACCENT, FG);
         add.setOnClickListener(v -> showAddProfileDialog());
-        row.addView(add);
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addParams.leftMargin = dp(8);
+        row.addView(add, addParams);
         return row;
     }
 
@@ -309,6 +319,9 @@ public final class MainActivity extends Activity {
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
         }
+        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+            addTop(card, text("GROUP: " + profile.groupName, 10, GOLD, true), 3);
+        }
         String jarStatus = profile.hasPrivateJarCopy()
                 ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
@@ -333,6 +346,17 @@ public final class MainActivity extends Activity {
         remove.setOnClickListener(v -> confirmDelete(profile));
         actions.addView(remove, removeParams);
         addTop(card, actions, 2);
+
+        LinearLayout tools = new LinearLayout(this);
+        Button group = button("Group", PANEL_ALT, FG);
+        group.setOnClickListener(v -> showEditGroupDialog(profile));
+        tools.addView(group, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        Button settings = button("Game settings", PANEL_ALT, FG);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        settingsParams.leftMargin = dp(6);
+        settings.setOnClickListener(v -> showProfileSettingsDialog(profile));
+        tools.addView(settings, settingsParams);
+        addTop(card, tools, 8);
         return card;
     }
 
@@ -596,6 +620,13 @@ public final class MainActivity extends Activity {
         List<AccountProfile> profiles = accountStore.getAll();
         if (profileCountView != null) profileCountView.setText(String.valueOf(profiles.size()));
         profileCardsContainer.removeAllViews();
+        if (!activeGroupFilter.isEmpty()) {
+            java.util.ArrayList<AccountProfile> filtered = new java.util.ArrayList<>();
+            for (AccountProfile profile : profiles) {
+                if (activeGroupFilter.equals(profile.groupName)) filtered.add(profile);
+            }
+            profiles = filtered;
+        }
         if (profiles.isEmpty()) {
             addTop(profileCardsContainer, buildEmptyState(), 0);
         } else {
@@ -785,9 +816,11 @@ public final class MainActivity extends Activity {
         EditText game = input("Game title");
         game.setText(getString(R.string.default_game_title));
         EditText ign = input("In-game name (optional)");
+        EditText group = input("Group (optional, e.g. Main / Farm)");
         form.addView(account);
         addTop(form, game, 10);
         addTop(form, ign, 10);
+        addTop(form, group, 10);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("New account profile")
@@ -803,11 +836,119 @@ public final class MainActivity extends Activity {
                         account.setError("Account label and game title are required");
                         return;
                     }
-                    accountStore.add(label, title, ign.getText().toString());
+                    accountStore.add(label, title, ign.getText().toString(), group.getText().toString());
                     dialog.dismiss();
                     refreshProfileCards();
                 }));
         dialog.show();
+    }
+
+    private void showGroupFilterDialog() {
+        java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
+        for (AccountProfile profile : accountStore.getAll()) {
+            if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+                groups.add(profile.groupName.trim());
+            }
+        }
+        java.util.ArrayList<String> values = new java.util.ArrayList<>();
+        values.add("All profiles");
+        values.addAll(groups);
+        String[] labels = values.toArray(new String[0]);
+        int selected = activeGroupFilter.isEmpty() ? 0 : Math.max(0, values.indexOf(activeGroupFilter));
+        new AlertDialog.Builder(this)
+                .setTitle("Filter account groups")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    activeGroupFilter = which == 0 ? "" : values.get(which);
+                    refreshProfileCards();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showEditGroupDialog(AccountProfile profile) {
+        EditText group = input("Group name (blank removes group)");
+        group.setText(profile.groupName);
+        new AlertDialog.Builder(this)
+                .setTitle("Set account group")
+                .setView(group)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    accountStore.setGroupName(profile.id, group.getText().toString());
+                    refreshProfileCards();
+                })
+                .show();
+    }
+
+    private void showProfileSettingsDialog(AccountProfile profile) {
+        ProfileSettings current = ProfileSettings.decode(profile.settingsJson);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(6), dp(18), 0);
+        EditText fps = input("Target FPS (0 = engine default)");
+        fps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        fps.setText(String.valueOf(current.targetFps));
+        EditText scale = input("Render scale (0.50 to 1.00)");
+        scale.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        scale.setText(String.valueOf(current.renderScale));
+        EditText opacity = input("Virtual keypad opacity (10 to 100)");
+        opacity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        opacity.setText(String.valueOf(current.buttonOpacity));
+        CheckBox sound = new CheckBox(this);
+        sound.setText("Sound enabled (saved preference)");
+        sound.setTextColor(FG);
+        sound.setChecked(current.soundEnabled);
+        CheckBox keepAwake = new CheckBox(this);
+        keepAwake.setText("Keep screen awake for this game");
+        keepAwake.setTextColor(FG);
+        keepAwake.setChecked(current.keepScreenOn);
+        EditText orientation = input("Orientation: AUTO, PORTRAIT or LANDSCAPE");
+        orientation.setText(current.orientation);
+        form.addView(fps);
+        addTop(form, scale, 8);
+        addTop(form, opacity, 8);
+        addTop(form, sound, 4);
+        addTop(form, keepAwake, 2);
+        addTop(form, orientation, 8);
+        new AlertDialog.Builder(this)
+                .setTitle("Game-specific settings")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    try {
+                        ProfileSettings updated = new ProfileSettings(
+                                Integer.parseInt(fps.getText().toString().trim()),
+                                Float.parseFloat(scale.getText().toString().trim()),
+                                sound.isChecked(), keepAwake.isChecked(),
+                                Integer.parseInt(opacity.getText().toString().trim()),
+                                orientation.getText().toString());
+                        accountStore.setSettingsJson(profile.id, updated.encode());
+                        applyProfileSettings(profile.id, updated);
+                        Toast.makeText(this, "Game settings saved for " + profile.displayName,
+                                Toast.LENGTH_SHORT).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, "Invalid game setting: " + safeMessage(error),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void applyProfileSettings(long profileId, ProfileSettings settings) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, settings.targetFps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, settings.keepScreenOn)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation);
+        sendBroadcast(update);
     }
 
     private void openJarPicker(long profileId) {
