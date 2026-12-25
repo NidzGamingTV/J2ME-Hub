@@ -1314,6 +1314,9 @@ public final class MainActivity extends Activity {
         if (intent == null) return;
         long profileId = intent.getLongExtra("com.trg.j2mehub.SCHEDULED_PROFILE_ID", 0L);
         if (profileId <= 0L) return;
+        Intent consumed = new Intent(intent);
+        consumed.removeExtra("com.trg.j2mehub.SCHEDULED_PROFILE_ID");
+        setIntent(consumed);
         AccountProfile profile = findProfile(profileId);
         if (profile != null) {
             mainHandler.postDelayed(() -> launchProfile(profile), 300L);
