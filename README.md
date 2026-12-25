@@ -10,11 +10,11 @@ Trial 1.8.0 is the cumulative low-end-focused feature suite built on the user's 
 - Unlimited saved profile library, dynamic hardware-aware concurrency cap, Lite/Balanced/Performance presets, battery-saver and thermal guardrails, and background FPS throttling.
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
-- Full profile ZIP backup/restore containing metadata, private JAR, profile settings, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
+- Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
 - Safe Game Vault maintenance that removes only unreferenced JAR copies and stale import fragments; it never deletes profile session data.
 - Per-profile key macro recording/playback for Android key events delivered to the worker Activity.
 - Scheduled launch reminders that notify the user and open the Hub when tapped.
-- A diagnostics report for device memory, thermal/battery state, worker slots, saved profiles and storage use.
+- A diagnostics report for device memory, thermal/battery-saver state, worker slots, per-profile uptime, crash/recovery history, saved profiles and storage use.
 
 ### Compatibility and honest limitations
 
@@ -22,7 +22,7 @@ Trial 1.8.0 is the cumulative low-end-focused feature suite built on the user's 
 - Six is the configured software maximum, not a guarantee of six stable games on every device. The adaptive limit is intentionally conservative and device-safe concurrency still requires physical testing.
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
-- The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible.
+- The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
 - A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_0_FEATURE_SUITE_ACCEPTANCE.md.
 
 Trial 1.8.0 uses package suffix .trial180 for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the feature-suite build is validated on the device.
