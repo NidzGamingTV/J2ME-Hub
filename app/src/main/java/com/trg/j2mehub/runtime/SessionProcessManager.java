@@ -58,7 +58,7 @@ public final class SessionProcessManager {
                 return lane;
             }
         }
-        throw new IllegalStateException("All six J2ME session lanes are occupied. Stop or close a session first.");
+        throw new IllegalStateException("No unassigned isolated J2ME worker process is available.");
     }
 
     public synchronized SessionLanePool.Lane findLane(long profileId) {
