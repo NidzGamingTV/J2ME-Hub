@@ -6,7 +6,7 @@ package com.trg.j2mehub.runtime;
  */
 public final class SessionRenderPolicy {
     public static final int DEFAULT_TARGET_FPS = 30;
-    public static final int BACKGROUND_TARGET_FPS = 10;
+    public static final int BACKGROUND_TARGET_FPS = 15;
 
     private SessionRenderPolicy() { }
 
