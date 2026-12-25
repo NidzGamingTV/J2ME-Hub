@@ -1036,6 +1036,11 @@ public final class MainActivity extends Activity {
         if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
             addTop(card, text(profile.groupName, 10, GOLD, true), 3);
         }
+        int crashCount = sessionHealthStore.getCrashCount(profile.id);
+        if (crashCount > 0) {
+            addTop(card, text("RECOVERIES: " + sessionHealthStore.getRecoveryCount(profile.id)
+                    + "  ·  CRASHES: " + crashCount, 10, MUTED, true), 3);
+        }
         String gameStatus = gameReady
                 ? getString(R.string.profile_vault_ready, vaultGame.asset.fileName,
                         formatSize(vaultGame.asset.sizeBytes))
