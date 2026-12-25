@@ -430,9 +430,6 @@ public final class MainActivity extends Activity {
         Button add = button("Import & Convert JAR", ACCENT, FG);
         add.setOnClickListener(v -> openVaultJarPicker());
         addTop(card, add, 10);
-        Button browse = button("Browse Vault", PANEL_ALT, FG);
-        browse.setOnClickListener(v -> showGameVaultLibraryDialog());
-        addTop(card, browse, 7);
         return card;
     }
 
@@ -970,7 +967,7 @@ public final class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(13), dp(14), dp(13));
         row.setBackground(roundRect(PANEL_ALT, dp(14)));
-        TextView label = text("SAVED PROFILES  ·  NO FIXED 50-ACCOUNT CAP", 10, MUTED, true);
+        TextView label = text("TOTAL SAVED PROFILES", 10, MUTED, true);
         row.addView(label, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         profileCountView = text(String.valueOf(count), 18, FG, true);
@@ -1385,12 +1382,13 @@ public final class MainActivity extends Activity {
         if (profiles.isEmpty()) {
             boolean noSavedProfiles = allProfiles.isEmpty();
             boolean noFilters = profileSearchQuery.trim().isEmpty() && activeGroupFilter.isEmpty();
-            String emptyMessage = noSavedProfiles
-                    ? "No accounts yet."
-                    : "No profiles match the current search or group filter.";
-            addTop(profileCardsContainer, text(emptyMessage, 13, MUTED, false), 4);
             if (noSavedProfiles && noFilters) {
                 addTop(profileCardsContainer, buildEmptyState(), 0);
+            } else {
+                String emptyMessage = noSavedProfiles
+                        ? "No accounts yet."
+                        : "No profiles match the current search or group filter.";
+                addTop(profileCardsContainer, text(emptyMessage, 13, MUTED, false), 4);
             }
         } else {
             final int filteredProfileCount = profiles.size();
