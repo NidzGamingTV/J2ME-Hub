@@ -1337,6 +1337,15 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        // The normal tab-switch path already has a live, attached worker.
+        // Return before querying ActivityManager or reconciling all 32 process
+        // slots; Android process checks are reserved for missing/unready surfaces.
+        if (tabController.isOpen(profile.id)
+                && attachedSessionSurfaces.contains(profile.id)
+                && readySessionSurfaces.contains(profile.id)) {
+            return;
+        }
+
         SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
         boolean existingProcessAlive = existingLane != null
                 && sessionProcessManager.isProcessAlive(existingLane);
@@ -1347,11 +1356,6 @@ public final class MainActivity extends Activity {
                 sessionRecoveryStore.shouldRecover(profile.id))) {
             Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
                     Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)
-                && readySessionSurfaces.contains(profile.id)) {
-            // Selection already applied its foreground/background transition.
             return;
         }
         if (existingLane != null && !existingProcessAlive) {
@@ -1848,8 +1852,15 @@ public final class MainActivity extends Activity {
             appliedSessionSettings.remove(profileId);
             return;
         }
-        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+        // A settings broadcast is only meaningful for a worker whose remote
+        // surface is already mounted. Use the persisted lane map directly; do
+        // not reconcile/scan every Android process during an ordinary tab switch.
+        if (!attachedSessionSurfaces.contains(profileId)
+                || !readySessionSurfaces.contains(profileId)) {
+            return;
+        }
+        SessionLanePool.Lane lane = sessionProcessManager.findAssignedLane(profileId);
+        if (lane == null) {
             appliedSessionSettings.remove(profileId);
             return;
         }
