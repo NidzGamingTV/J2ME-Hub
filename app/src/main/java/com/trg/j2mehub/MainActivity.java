@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         gameFrameParams.leftMargin = dp(8);
         gameFrameParams.rightMargin = dp(8);
-        gameFrameParams.topMargin = dp(58);
+        gameFrameParams.topMargin = dp(62);
         gameFrameParams.bottomMargin = dp(6);
         root.addView(sessionSurfaceFrame, gameFrameParams);
         sessionSurfaceFrame.setAlpha(0f);
