@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
     private TextView performanceSummary;
     private TextView storageSummary;
     private String activeGroupFilter = "";
+    private int visibleProfileCount = 20;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -712,10 +713,33 @@ public final class MainActivity extends Activity {
             profiles = filtered;
         }
         if (profiles.isEmpty()) {
-            addTop(profileCardsContainer, buildEmptyState(), 0);
+            TextView empty = text(activeGroupFilter.isEmpty()
+                    ? "No accounts yet." : "No profiles in this group.",
+                    13, MUTED, false);
+            addTop(profileCardsContainer, empty, 4);
+            if (activeGroupFilter.isEmpty()) {
+                addTop(profileCardsContainer, buildEmptyState(), 0);
+            }
         } else {
-            for (AccountProfile profile : profiles) {
-                addTop(profileCardsContainer, buildProfileCard(profile), 10);
+            int shown = Math.min(visibleProfileCount, profiles.size());
+            for (int i = 0; i < shown; i++) {
+                addTop(profileCardsContainer, buildProfileCard(profiles.get(i)), 10);
+            }
+            if (shown < profiles.size()) {
+                Button more = button("Load 20 more profiles (" + (profiles.size() - shown)
+                        + " remaining)", PANEL_ALT, FG);
+                more.setOnClickListener(v -> {
+                    visibleProfileCount = Math.min(profiles.size(), visibleProfileCount + 20);
+                    refreshProfileCards();
+                });
+                addTop(profileCardsContainer, more, 12);
+            } else if (visibleProfileCount > 20) {
+                Button collapse = button("Show first 20 profiles", PANEL_ALT, FG);
+                collapse.setOnClickListener(v -> {
+                    visibleProfileCount = 20;
+                    refreshProfileCards();
+                });
+                addTop(profileCardsContainer, collapse, 12);
             }
         }
     }
@@ -1123,6 +1147,7 @@ public final class MainActivity extends Activity {
                 .setTitle("Filter account groups")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     activeGroupFilter = which == 0 ? "" : values.get(which);
+                    visibleProfileCount = 20;
                     refreshProfileCards();
                     dialog.dismiss();
                 })
