@@ -67,6 +67,8 @@ import java.util.concurrent.Executors;
 /** First standalone J2ME Hub screen: profile library and per-profile JAR linking. */
 public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_JAR = 4101;
+    private static final int REQUEST_EXPORT_PROFILE = 4102;
+    private static final int REQUEST_IMPORT_BACKUP = 4103;
     private static final int BG = Color.rgb(9, 11, 16);
     private static final int PANEL = Color.rgb(20, 24, 33);
     private static final int PANEL_ALT = Color.rgb(28, 33, 44);
@@ -81,6 +83,7 @@ public final class MainActivity extends Activity {
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
     private long jarTargetProfileId = -1L;
+    private long backupTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
     private PerformanceSettingsStore performanceSettingsStore;
@@ -264,6 +267,9 @@ public final class MainActivity extends Activity {
         TextView heading = text("Account Library", 19, FG, true);
         row.addView(heading, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button importBackup = button("Import backup", PANEL_ALT, FG);
+        importBackup.setOnClickListener(v -> openBackupImporter());
+        row.addView(importBackup);
         Button groups = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
                 PANEL_ALT, FG);
         groups.setOnClickListener(v -> showGroupFilterDialog());
@@ -363,6 +369,9 @@ public final class MainActivity extends Activity {
         settings.setOnClickListener(v -> showProfileSettingsDialog(profile));
         tools.addView(settings, settingsParams);
         addTop(card, tools, 8);
+        Button backup = button("Export full profile backup", PANEL_ALT, FG);
+        backup.setOnClickListener(v -> openBackupExporter(profile));
+        addTop(card, backup, 6);
         if (live) {
             Button pause = button(paused ? "Resume session" : "Pause session",
                     paused ? ACCENT : PANEL_ALT, FG);
@@ -862,6 +871,39 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void openBackupExporter(AccountProfile profile) {
+        if (profile == null || !profile.hasPrivateJarCopy()) {
+            Toast.makeText(this, "Attach a private JAR before exporting a backup.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        backupTargetProfileId = profile.id;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE,
+                profile.displayName.replaceAll("[^A-Za-z0-9._-]", "_") + ".j2mehub.zip");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_PROFILE);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for backup export.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openBackupImporter() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for backup import.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void showGroupFilterDialog() {
         java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
         for (AccountProfile profile : accountStore.getAll()) {
@@ -1010,10 +1052,50 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_PICK_JAR || resultCode != RESULT_OK ||
-                data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_PROFILE) {
+            final long profileId = backupTargetProfileId;
+            backupTargetProfileId = -1L;
+            AccountProfile profile = findProfile(profileId);
+            if (profile == null) return;
+            Toast.makeText(this, "Exporting profile, JAR, and game data...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    File sessionRoot = SessionStorageLayout.profileRoot(getFilesDir(), profile.id);
+                    com.trg.j2mehub.data.ProfileBackupManager.exportProfile(
+                            getApplicationContext(), profile, sessionRoot, uri);
+                    mainHandler.post(() -> Toast.makeText(this, "Full profile backup exported.",
+                            Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Backup export failed: " + safeMessage(error), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_BACKUP) {
+            Toast.makeText(this, "Validating and restoring profile backup...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    long restoredId = com.trg.j2mehub.data.ProfileBackupManager.restoreProfile(
+                            getApplicationContext(), accountStore, uri);
+                    mainHandler.post(() -> {
+                        refreshProfileCards();
+                        Toast.makeText(this, "Profile backup restored. Profile ID: "
+                                + restoredId, Toast.LENGTH_LONG).show();
+                    });
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Backup restore failed: " + safeMessage(error), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (requestCode != REQUEST_PICK_JAR) return;
         final long profileId = jarTargetProfileId;
         jarTargetProfileId = -1L;
         try {
