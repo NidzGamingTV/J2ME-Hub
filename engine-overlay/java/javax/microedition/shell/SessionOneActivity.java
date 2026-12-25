@@ -70,9 +70,9 @@ public final class SessionOneActivity extends MicroActivity {
                 ContextCompat.RECEIVER_NOT_EXPORTED);
         closeReceiverRegistered = true;
         super.onCreate(state);
-        applyCurrentProfileSettings();
         macroRuntime = new SessionMacroRuntime(this, hubProfileId, hubSessionGeneration);
         macroRuntime.register();
+        applyCurrentProfileSettings();
     }
 
     @Override
@@ -81,8 +81,8 @@ public final class SessionOneActivity extends MicroActivity {
         hubProfileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
         hubSessionGeneration = intent.getLongExtra(
                 SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
-        applyCurrentProfileSettings();
         if (macroRuntime != null) macroRuntime.updateIdentity(hubProfileId, hubSessionGeneration);
+        applyCurrentProfileSettings();
     }
 
     @Override
