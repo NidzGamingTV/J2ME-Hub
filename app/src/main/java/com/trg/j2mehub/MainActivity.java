@@ -906,6 +906,7 @@ public final class MainActivity extends Activity {
         attachedSessionSurfaces.remove(profileId);
         sessionRecoveryStore.markStopped(profileId);
         sessionControlStore.clear(profileId);
+        com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profileId);
         resetSessionSurface(profileId);
 
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
@@ -1495,6 +1496,7 @@ public final class MainActivity extends Activity {
         long generation = sessionProcessManager.getGeneration(lane, profile.id);
         sessionRecoveryStore.markStopped(profile.id);
         sessionControlStore.clear(profile.id);
+        com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profile.id);
         attachedSessionSurfaces.remove(profile.id);
         resetSessionSurface(profile.id);
 
