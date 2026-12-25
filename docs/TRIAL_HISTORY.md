@@ -50,3 +50,4 @@
 - Build and unit-test validation: passed in Android CI run #82; artifact `J2ME-Hub-Trial-1.1.1-integrated-debug` (ID `17750294657`).
 - APK archive integrity: passed; 22,713,357 bytes; SHA-256 `c7e691e707b04e327c87a2fa6602fe16a2ab2eedad9e40a5297f766b28d1cf72`.
 - Physical device launch verification: pending user retest; no working MIDlet launch is claimed yet.
+| 1.8.7 | 2026-12-26 | Restore saved tabs as lightweight metadata; lazily create a single selected tab surface and reattach only on user selection; add per-tab maximize/minimize while preserving background workers | CI pending; cold-restart ANR and maximize/minimize device tests NOT RUN |
