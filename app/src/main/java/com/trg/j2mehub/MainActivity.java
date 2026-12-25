@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("SINGLE HUB  ·  SIX FIXED WORKER SLOTS  ·  TRIAL 1.8.2", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  GAME VAULT PRE-CONVERSION  ·  TRIAL 1.8.4", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
@@ -460,6 +460,7 @@ public final class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .setNeutralButton("Manage Vault", (dialog, which) -> showGameVaultLibraryDialog())
+                .setPositiveButton("Import JAR", (dialog, which) -> openVaultJarPicker())
                 .show();
     }
 
