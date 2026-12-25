@@ -330,12 +330,6 @@ def patch_runtime() -> None:
     loader = loader_path.read_text(encoding="utf-8")
     loader = replace_once(
         loader,
-        "\t\tFile config = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);",
-        "\t\tFile config = hubGameSha256 != null\n\t\t\t\t? new File(Config.getConfigsDir(), appDirName)\n\t\t\t\t: new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);",
-        "keep J2ME settings private to each Hub profile",
-    )
-    loader = replace_once(
-        loader,
         "\tprivate final String appDirName;\n",
         "\tprivate final String appDirName;\n\tprivate final String hubGameSha256;\n",
         "profile-specific dex cache identity field",
@@ -345,6 +339,12 @@ def patch_runtime() -> None:
         "\tMicroLoader(Context context, String appPath) {\n\t\tthis.context = context;",
         "\tMicroLoader(Context context, String appPath, String hubGameSha256) {\n\t\tthis.context = context;\n\t\tthis.hubGameSha256 = hubGameSha256 != null && hubGameSha256.matches(\"[a-f0-9]{64}\") ? hubGameSha256 : null;",
         "per-profile Game Vault hash constructor",
+    )
+    loader = replace_once(
+        loader,
+        "\t\tworkDir = converted.getParent();",
+        "\t\tworkDir = this.hubGameSha256 != null ? Config.getEmulatorDir() : converted.getParent();",
+        "keep J2ME config, shader and soundbank paths private to each Hub profile",
     )
     loader = replace_once(
         loader,
@@ -403,6 +403,16 @@ def patch_runtime() -> None:
         "profile-scoped reusable dex optimization cache",
     )
     loader_path.write_text(loader, encoding="utf-8")
+
+    class_loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "AppClassLoader.java"
+    class_loader = class_loader_path.read_text(encoding="utf-8")
+    class_loader = replace_once(
+        class_loader,
+        "\t\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName();",
+        "\t\tdataDir = new File(Config.getDataDir(), appDir.getName()).getAbsolutePath();",
+        "keep RMS/private data rooted under the profile session even when app assets are shared from Game Vault",
+    )
+    class_loader_path.write_text(class_loader, encoding="utf-8")
 
 def verify() -> None:
     result = subprocess.run(
