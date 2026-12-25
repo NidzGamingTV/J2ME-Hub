@@ -8,4 +8,15 @@
     <string name="keep_screen_awake_for_game">Keep screen awake for this game</string>
     <string name="session_capacity_summary">%1$d/%2$d LIVE WORKER SLOTS IN USE</string>
     <string name="profile_sort_button">Sort: %1$s</string>
+    <string name="vault_summary">%1$d CONVERTED GAMES READY · %2$d TOTAL</string>
+    <string name="vault_summary_error">GAME VAULT UNAVAILABLE</string>
+    <string name="vault_ready">Ready</string>
+    <string name="vault_needs_conversion">Needs conversion</string>
+    <string name="vault_game_row">%1$s · %2$s · %3$s · %4$s</string>
+    <string name="vault_game_details">Game: %1$s\nVendor: %2$s\nVersion: %3$s\nSource JAR: %4$s\nSize: %5$s\nStatus: %6$s</string>
+    <string name="vault_conversion_wait">Validating and converting this JAR for reuse by profiles…</string>
+    <string name="profile_vault_ready">GAME VAULT · %1$s · %2$s</string>
+    <string name="profile_vault_needs_conversion">LEGACY JAR · %1$s · NEEDS VAULT CONVERSION</string>
+    <string name="profile_no_vault_game">No Game Vault game assigned</string>
+    <string name="profile_selected_game">Game: %1$s</string>
 </resources>
