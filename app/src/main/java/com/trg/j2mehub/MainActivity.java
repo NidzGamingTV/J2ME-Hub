@@ -187,28 +187,10 @@ public final class MainActivity extends Activity {
     }
 
     private void renderScreen() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
-
-        // Keep one stable, full game viewport mounted below the tab bar. The
-        // frame is transparent while the account manager is visible, so worker
-        // SurfaceViews are not destroyed/recreated on every tab switch/minimize.
-        sessionSurfaceFrame = new FrameLayout(this);
-        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(10)));
-        FrameLayout.LayoutParams gameFrameParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        gameFrameParams.leftMargin = dp(8);
-        gameFrameParams.rightMargin = dp(8);
-        gameFrameParams.topMargin = dp(62);
-        gameFrameParams.bottomMargin = dp(6);
-        root.addView(sessionSurfaceFrame, gameFrameParams);
-        sessionSurfaceFrame.setAlpha(0f);
-        sessionSurfaceFrame.setVisibility(View.VISIBLE);
-
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(14), dp(10), dp(14), dp(8));
-        shell.setBackgroundColor(Color.TRANSPARENT);
+        shell.setBackgroundColor(BG);
 
         LinearLayout header = new LinearLayout(this);
         headerBar = header;
@@ -235,7 +217,8 @@ public final class MainActivity extends Activity {
         accountActionBar = buildAccountActionBar();
         shell.addView(accountActionBar);
 
-        // This is a single compact row in game mode. It is hidden in account mode.
+        // The tab strip and one visible game surface live together in game mode.
+        // The account manager hides the whole dock while background workers keep running.
         sessionDock = buildPersistentSessionDock();
         LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -248,18 +231,13 @@ public final class MainActivity extends Activity {
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // Inflate only lightweight placeholders here. Build the account manager
-        // at first display and defer Game Vault / Memory pages until they are opened.
         for (int page = 0; page < 4; page++) {
             pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         pageBuilt[PAGE_HOME] = true;
-
         bottomNavigation = null;
-        root.addView(shell, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(root);
+        setContentView(shell);
         showPage(PAGE_PROFILES);
     }
 
@@ -307,24 +285,17 @@ public final class MainActivity extends Activity {
     private LinearLayout buildPersistentSessionDock() {
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.VERTICAL);
-        dock.setGravity(Gravity.CENTER_VERTICAL);
         dock.setPadding(dp(4), dp(3), dp(4), dp(3));
         dock.setBackground(roundRect(PANEL, dp(10)));
+
         LinearLayout tabToolbar = new LinearLayout(this);
         tabToolbar.setGravity(Gravity.CENTER_VERTICAL);
-
-        sessionModeButton = button("MAX", PANEL_ALT, FG);
+        sessionModeButton = button("ACCTS", PANEL_ALT, FG);
         sessionModeButton.setTextSize(9);
         sessionModeButton.setMinWidth(0);
         sessionModeButton.setMinimumWidth(0);
         sessionModeButton.setPadding(dp(4), 0, dp(4), 0);
-        sessionModeButton.setOnClickListener(v -> {
-            if (tabController.isMaximized()) {
-                minimizeActiveTab();
-            } else {
-                resumeSelectedSession();
-            }
-        });
+        sessionModeButton.setOnClickListener(v -> minimizeActiveTab());
         LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(dp(70), dp(34));
         managerParams.setMargins(dp(2), 0, dp(4), 0);
         tabToolbar.addView(sessionModeButton, managerParams);
@@ -343,6 +314,14 @@ public final class MainActivity extends Activity {
         });
         tabToolbar.addView(tabStrip, new LinearLayout.LayoutParams(0, dp(42), 1f));
         dock.addView(tabToolbar);
+
+        sessionSurfaceFrame = new FrameLayout(this);
+        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(10)));
+        LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        surfaceParams.topMargin = dp(3);
+        dock.addView(sessionSurfaceFrame, surfaceParams);
+        sessionDock = dock;
         dock.setVisibility(View.GONE);
         return dock;
     }
@@ -1719,9 +1698,8 @@ public final class MainActivity extends Activity {
         view.setZOrderOnTop(true);
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
-        view.setVisibility(View.VISIBLE);
-        view.setAlpha(tabController.isMaximized(profileId)
-                && tabController.getActiveProfileId() == profileId ? 1f : 0f);
+        view.setVisibility(tabController.isMaximized(profileId)
+                && tabController.getActiveProfileId() == profileId ? View.VISIBLE : View.INVISIBLE);
         sessionSurfaces.put(profileId, view);
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
@@ -1787,8 +1765,9 @@ public final class MainActivity extends Activity {
         if (sessionDock == null) return;
         boolean hasTabs = tabController.size() > 0;
         boolean maximized = tabController.isMaximized();
-        // Keep the account manager clean. The horizontal tab strip exists only
-        // in the dedicated maximized game view; opening an account row restores it.
+        // The account manager hides the complete game dock. Only one full-size
+        // game SurfaceView is visible, avoiding a full-screen graphics buffer per
+        // background tab on low-memory devices.
         sessionDock.setVisibility(maximized && hasTabs ? View.VISIBLE : View.GONE);
         if (headerBar != null) headerBar.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (pageContainer != null) pageContainer.setVisibility(maximized ? View.GONE : View.VISIBLE);
@@ -1804,26 +1783,27 @@ public final class MainActivity extends Activity {
                     ? View.VISIBLE : View.GONE);
         }
         if (sessionModeButton != null) {
-            sessionModeButton.setText(maximized ? "ACCTS" : "MAX");
-            sessionModeButton.setContentDescription(
-                    maximized ? "Minimize the current game tab" : "Maximize the selected game tab");
+            sessionModeButton.setText("ACCTS");
+            sessionModeButton.setContentDescription("Minimize the current game tab");
         }
 
         ViewGroup.LayoutParams dockRaw = sessionDock.getLayoutParams();
         if (dockRaw instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams dockParams = (LinearLayout.LayoutParams) dockRaw;
-            dockParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            dockParams.weight = 0f;
-            dockParams.bottomMargin = maximized ? dp(3) : dp(6);
+            dockParams.height = maximized ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+            dockParams.weight = maximized ? 1f : 0f;
+            dockParams.bottomMargin = maximized ? 0 : dp(6);
             sessionDock.setLayoutParams(dockParams);
         }
         if (sessionSurfaceFrame != null) {
-            // Alpha hides the live surface without destroying its SurfaceView.
-            // Its size and host token stay stable while the account manager is shown.
-            sessionSurfaceFrame.setVisibility(View.VISIBLE);
-            float desiredAlpha = maximized ? 1f : 0f;
-            if (sessionSurfaceFrame.getAlpha() != desiredAlpha) {
-                sessionSurfaceFrame.setAlpha(desiredAlpha);
+            sessionSurfaceFrame.setVisibility(maximized ? View.VISIBLE : View.GONE);
+            ViewGroup.LayoutParams surfaceRaw = sessionSurfaceFrame.getLayoutParams();
+            if (surfaceRaw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams surfaceParams = (LinearLayout.LayoutParams) surfaceRaw;
+                surfaceParams.height = 0;
+                surfaceParams.weight = maximized ? 1f : 0f;
+                surfaceParams.topMargin = maximized ? dp(3) : 0;
+                sessionSurfaceFrame.setLayoutParams(surfaceParams);
             }
         }
     }
@@ -1840,22 +1820,11 @@ public final class MainActivity extends Activity {
             long profileId = entry.getKey();
             boolean active = maximized && profileId == activeId;
             SurfaceView surface = entry.getValue();
-            // Keep all per-profile SurfaceViews mounted. Visibility changes can
-            // destroy a SurfaceView surface and force a slow SurfaceControl reattach
-            // the next time that tab is selected.
-            if (surface.getVisibility() != View.VISIBLE) {
-                surface.setVisibility(View.VISIBLE);
+            int desiredVisibility = active ? View.VISIBLE : View.INVISIBLE;
+            if (surface.getVisibility() != desiredVisibility) {
+                surface.setVisibility(desiredVisibility);
             }
-            float desiredAlpha = active ? 1f : 0f;
-            if (surface.getAlpha() != desiredAlpha) surface.setAlpha(desiredAlpha);
-            surface.setFocusable(active);
-            surface.setFocusableInTouchMode(active);
-            if (active) {
-                sessionSurfaceFrame.bringChildToFront(surface);
-                if (!surface.isFocused()) surface.requestFocus();
-            } else if (surface.isFocused()) {
-                surface.clearFocus();
-            }
+            if (active && !surface.isFocused()) surface.requestFocus();
         }
 
         // A tab switch changes the effective render mode for only two workers:
