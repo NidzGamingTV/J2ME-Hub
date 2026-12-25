@@ -294,11 +294,13 @@ public final class MainActivity extends Activity {
                             : which == 2 ? PerformanceMode.PERFORMANCE : PerformanceMode.BALANCED;
                     performanceSettingsStore.setMode(mode);
                     refreshPerformanceCard();
+                    applyActiveSurface();
                     dialog.dismiss();
                 })
                 .setNeutralButton("Auto session cap", (dialog, which) -> {
                     performanceSettingsStore.setManualSessionLimit(0);
                     refreshPerformanceCard();
+                    applyActiveSurface();
                 })
                 .setPositiveButton("Done", null)
                 .show();
