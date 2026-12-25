@@ -207,10 +207,15 @@ public final class MainActivity extends Activity {
         storageSummary = text("", 11, MUTED, false);
         addTop(card, storageSummary, 3);
         TextView detail = text(
-                "Hub adjusts the live-session limit using device RAM and memory headroom. The six worker slots are a software maximum, not a device guarantee.",
+                "Hub adjusts the live-session limit using device RAM, available memory, battery saver, and thermal state. The six worker slots are a software maximum, not a device guarantee.",
                 11, MUTED, false);
         detail.setLineSpacing(dp(3), 1f);
         addTop(card, detail, 4);
+        TextView compatibility = text(
+                com.trg.j2mehub.runtime.CompatibilityAdvisor.currentMessage(),
+                10, MUTED, false);
+        compatibility.setLineSpacing(dp(2), 1f);
+        addTop(card, compatibility, 4);
         Button settings = button("Performance settings", PANEL_ALT, FG);
         settings.setOnClickListener(v -> showPerformanceSettingsDialog());
         addTop(card, settings, 8);
