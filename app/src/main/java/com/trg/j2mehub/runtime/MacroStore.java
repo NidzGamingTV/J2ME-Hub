@@ -89,6 +89,51 @@ public final class MacroStore {
         return MacroSequence.decode(prefs(context).getString(macroKey(profileId, normalizeName(name)), ""));
     }
 
+    public static Map<String, String> exportProfile(Context context, long profileId) {
+        if (profileId <= 0L) return Collections.emptyMap();
+        String prefix = "macro_" + profileId + "_";
+        java.util.LinkedHashMap<String, String> result = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, ?> entry : prefs(context).getAll().entrySet()) {
+            if (entry.getKey().startsWith(prefix) && entry.getValue() instanceof String) {
+                String name = entry.getKey().substring(prefix.length());
+                result.put(name, (String) entry.getValue());
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    public static void importProfile(Context context, long profileId, Map<String, String> macros) {
+        requireProfile(profileId);
+        if (macros == null || macros.isEmpty()) return;
+        SharedPreferences.Editor editor = prefs(context).edit();
+        int count = 0;
+        for (Map.Entry<String, String> entry : macros.entrySet()) {
+            if (count++ >= 100) break;
+            try {
+                String name = normalizeName(entry.getKey());
+                MacroSequence sequence = MacroSequence.decode(entry.getValue());
+                editor.putString(macroKey(profileId, name), sequence.encode());
+            } catch (Exception ignored) {
+                // Skip invalid macro records but preserve other valid entries.
+            }
+        }
+        editor.commit();
+    }
+
+    public static void clearProfile(Context context, long profileId) {
+        if (profileId <= 0L) return;
+        String prefix = "macro_" + profileId + "_";
+        SharedPreferences preferences = prefs(context);
+        SharedPreferences.Editor editor = preferences.edit();
+        for (String key : preferences.getAll().keySet()) {
+            if (key.startsWith(prefix) || key.equals(activeKey(profileId))
+                    || key.equals(activeNameKey(profileId)) || key.equals(activeEventsKey(profileId))) {
+                editor.remove(key);
+            }
+        }
+        editor.commit();
+    }
+
     public static void delete(Context context, long profileId, String name) {
         if (profileId <= 0L || name == null) return;
         prefs(context).edit().remove(macroKey(profileId, normalizeName(name))).apply();
