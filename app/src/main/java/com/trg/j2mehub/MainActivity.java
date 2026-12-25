@@ -245,7 +245,7 @@ public final class MainActivity extends Activity {
         if (capacitySummary == null || sessionProcessManager == null) return;
         int active = sessionProcessManager.getReservedSessionCount();
         int capacity = SessionLanePool.Lane.values().length;
-        capacitySummary.setText(active + "/" + capacity + " LIVE WORKER SLOTS IN USE");
+        capacitySummary.setText(getString(R.string.session_capacity_summary, active, capacity));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
@@ -374,7 +374,7 @@ public final class MainActivity extends Activity {
         });
         searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
 
-        profileSortButton = button("Sort: Recent", PANEL_ALT, FG);
+        profileSortButton = button(getString(R.string.profile_sort_button, profileSortMode.getShortLabel()), PANEL_ALT, FG);
         profileSortButton.setContentDescription("Sort saved profiles");
         profileSortButton.setOnClickListener(v -> showProfileSortDialog());
         LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(
@@ -398,7 +398,7 @@ public final class MainActivity extends Activity {
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     profileSortMode = modes[which];
                     if (profileSortButton != null) {
-                        profileSortButton.setText("Sort: " + profileSortMode.getShortLabel());
+                        profileSortButton.setText(getString(R.string.profile_sort_button, profileSortMode.getShortLabel()));
                     }
                     visibleProfileCount = 20;
                     refreshProfileCards();
