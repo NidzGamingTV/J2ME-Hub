@@ -330,6 +330,12 @@ def patch_runtime() -> None:
     loader = loader_path.read_text(encoding="utf-8")
     loader = replace_once(
         loader,
+        "\t\tFile config = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);",
+        "\t\tFile config = hubGameSha256 != null\n\t\t\t\t? new File(Config.getConfigsDir(), appDirName)\n\t\t\t\t: new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);",
+        "keep J2ME settings private to each Hub profile",
+    )
+    loader = replace_once(
+        loader,
         "\tprivate final String appDirName;\n",
         "\tprivate final String appDirName;\n\tprivate final String hubGameSha256;\n",
         "profile-specific dex cache identity field",
