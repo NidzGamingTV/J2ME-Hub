@@ -369,6 +369,7 @@ public final class MainActivity extends Activity {
             Exception error = failure;
             mainHandler.post(() -> {
                 dismissVaultImportProgress();
+                if (isFinishing() || isDestroyed()) return;
                 refreshGameVaultCard();
                 if (error != null) {
                     Toast.makeText(this, "Game conversion failed: " + safeMessage(error),
@@ -1889,6 +1890,7 @@ public final class MainActivity extends Activity {
                 Exception error = failure;
                 mainHandler.post(() -> {
                     dismissVaultImportProgress();
+                    if (isFinishing() || isDestroyed()) return;
                     refreshGameVaultCard();
                     refreshSessionCapacityCard();
                     if (error != null) {
