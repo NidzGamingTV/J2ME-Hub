@@ -9,6 +9,7 @@
 | 1.8.0 | 2026-12-25 | Cumulative low-end feature suite: Game Vault backup/restore, session controls, macros, reminders, diagnostics and per-profile customization | Automated feature suite added; physical-device acceptance matrix remains NOT RUN |
 | 1.8.1 | 2026-12-25 | API compatibility and Hub lint repair | GitHub Actions run #138 passed unit tests, lint and integrated debug APK assembly; physical-device tests not run |
 | 1.8.2 | 2026-12-25 | Remove adaptive and manual concurrency caps; retain all six fixed worker lanes and per-profile customization | Source changes committed; CI and APK validation pending; physical-device tests NOT RUN |
+| 1.8.3 | 2026-12-25 | Add local profile search across account/game/IGN/group and sort modes while preserving group filtering and pagination | Source and unit tests committed; CI and APK validation pending; physical-device tests NOT RUN |
 
 ## Trial 1.0 record
 
