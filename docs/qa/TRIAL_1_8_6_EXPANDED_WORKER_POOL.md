@@ -17,14 +17,16 @@ Expand the app's predeclared isolated Android worker processes from six to 32.
 
 | Check | Expected | Status |
 |---|---|---|
-| SessionLanePoolTest | 32 distinct lanes and process/activity identities; allocate beyond six; reject only after all 32 are assigned | CI |
-| Worker source inventory | Session07Activity through Session32Activity exist | CI build/manifest preparation |
-| Manifest overlay | 32 unique worker process declarations, one Hub launcher, one activity per process | CI build/manifest preparation |
-| SessionProcessManager | Allocation, release, generation, reconciliation and exit broadcasts support all enum lanes | CI |
-| Android compile | All 26 new workers compile against the pinned engine | CI |
-| Existing feature suite | Vault, profiles, recovery, settings, macros and session controls remain green | CI |
-| Hub-owned lint | Zero Hub-owned findings | CI |
-| Integrated debug APK | Trial 1.8.6 side-by-side APK assembles | CI |
+| SessionLanePoolTest | 32 distinct lanes and process/activity identities; allocate beyond six; reject only after all 32 are assigned | PASSED — CI run #173 |
+| Worker source inventory | Session07Activity through Session32Activity exist | PASSED — 26 added worker sources found |
+| Manifest overlay | 32 unique worker process declarations, one Hub launcher, one activity per process | PASSED — overlay preparation and APK assembly |
+| SessionProcessManager | Allocation, release, generation, reconciliation and exit broadcasts support all enum lanes | PASSED — compiled and unit-tested in CI |
+| Android compile | All 26 new workers compile against the pinned engine | PASSED — APK contains all 32 worker class names across 21 DEX files |
+| Existing feature suite | Vault, profiles, recovery, settings, macros and session controls remain green | PASSED — `testOpenDebugUnitTest` task succeeded |
+| Hub-owned lint | Zero Hub-owned findings | PASSED — 0 errors, 0 warnings; 243 upstream findings separately tracked |
+| Integrated debug APK | Trial 1.8.6 side-by-side APK assembles | PASSED — CI run #173; archive and APK integrity verified |
+
+CI build: [Run #173 — successful](https://github.com/NidzGamingTV/J2ME-Hub/actions/runs/51795183690). APK artifact SHA-256: `cf533580ea4b127c1a76c2b294259e3d6ff854961fb01df21dfa3fe0a23a980d`.
 
 ## Physical-device acceptance matrix
 
