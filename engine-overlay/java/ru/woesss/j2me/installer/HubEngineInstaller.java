@@ -26,9 +26,9 @@ import com.trg.j2mehub.data.VaultGame;
 /**
  * Hub-owned adapter around the upstream J2ME Loader installer.
  *
- * JAR conversion is performed in a hash-scoped Game Vault directory. Profiles
- * then receive only the already-converted application files, while their
- * configuration, RMS/data and engine catalogue stay inside their own root.
+ * JAR conversion is performed once in a hash-scoped Game Vault directory.
+ * Workers load that immutable converted directory directly; their configuration
+ * and RMS/data roots remain isolated under each profile session directory.
  */
 public final class HubEngineInstaller {
     private HubEngineInstaller() { }
@@ -121,9 +121,9 @@ public final class HubEngineInstaller {
     }
 
     /**
-     * Attaches a pre-converted Vault game to one profile without invoking dex2jar.
-     * The converted files are copied into the profile's private engine directory;
-     * profile configuration and RMS remain separate.
+     * Attaches a pre-converted Vault game to one profile without invoking dex2jar
+     * or copying the converted application. The worker references the immutable
+     * Vault directory directly, while profile configuration and RMS remain private.
      */
     public static synchronized InstalledGame installVaultGame(
             Application application,
