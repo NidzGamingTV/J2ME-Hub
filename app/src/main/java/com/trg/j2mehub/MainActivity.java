@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     private SessionRecoveryStore sessionRecoveryStore;
     private com.trg.j2mehub.runtime.SessionHealthStore sessionHealthStore;
     private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
-    private TextView capacitySummary;
+    private TextView activeSessionSummary;
     private TextView storageSummary;
     private TextView vaultSummary;
     private AlertDialog vaultImportProgress;
@@ -774,12 +774,12 @@ public final class MainActivity extends Activity {
     private View buildSessionManagerCard() {
         LinearLayout card = panel();
         card.addView(text("ACTIVE GAME SESSIONS", 11, GOLD, true));
-        capacitySummary = text("", 13, FG, true);
-        addTop(card, capacitySummary, 6);
+        activeSessionSummary = text("", 13, FG, true);
+        addTop(card, activeSessionSummary, 6);
         storageSummary = text("", 11, MUTED, false);
         addTop(card, storageSummary, 3);
         TextView detail = text(
-                "Each profile runs in its own isolated Android worker process. Practical concurrency depends on available RAM and Android process management; the app does not apply adaptive or six-session caps.",
+                "Each profile runs in its own isolated Android worker process. No automatic RAM or thermal concurrency cap is applied; actual stability depends on device resources and Android process management.",
                 11, MUTED, false);
         detail.setLineSpacing(dp(3), 1f);
         addTop(card, detail, 4);
@@ -809,9 +809,9 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshSessionCapacityCard() {
-        if (capacitySummary == null || sessionProcessManager == null) return;
+        if (activeSessionSummary == null || sessionProcessManager == null) return;
         int active = sessionProcessManager.getReservedSessionCount();
-        capacitySummary.setText(getString(R.string.session_active_count, active));
+        activeSessionSummary.setText(getString(R.string.session_active_count, active));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
