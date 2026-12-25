@@ -436,7 +436,7 @@ public final class MainActivity extends Activity {
         return scroll;
     }
 
-        private View buildVaultPage() {
+    private View buildVaultPage() {
         ScrollView scroll = createPageScroll();
         LinearLayout body = createPageBody(scroll);
         addTop(body, buildPageHeading("Game Vault",
@@ -509,7 +509,7 @@ public final class MainActivity extends Activity {
         applyGamePresentation();
     }
 
-        private View buildGameVaultCard() {
+    private View buildGameVaultCard() {
         LinearLayout card = panel();
         vaultSummary = text("", 14, FG, true);
         card.addView(vaultSummary);
@@ -881,6 +881,7 @@ public final class MainActivity extends Activity {
 
     private void refreshSessionCapacityCard() {
         if (activeSessionSummary == null || sessionProcessManager == null) return;
+        refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
         int active = sessionProcessManager.getReservedSessionCount();
         activeSessionSummary.setText(getString(R.string.session_active_count, active));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
@@ -1011,7 +1012,7 @@ public final class MainActivity extends Activity {
         return section;
     }
 
-        private void showProfileSortDialog() {
+    private void showProfileSortDialog() {
         ProfileLibraryQuery.SortMode[] modes = ProfileLibraryQuery.SortMode.values();
         String[] labels = new String[modes.length];
         int selected = 0;
@@ -1076,7 +1077,7 @@ public final class MainActivity extends Activity {
         deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
     }
 
-        private View buildEmptyState() {
+    private View buildEmptyState() {
         LinearLayout card = panel();
         card.addView(text("No accounts yet", 17, FG, true));
         TextView hint = text(
@@ -1234,7 +1235,7 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
     }
 
-        private void showProfileActionsDialog(AccountProfile profile) {
+    private void showProfileActionsDialog(AccountProfile profile) {
         if (profile == null) return;
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         boolean live = lane != null && sessionProcessManager.isProcessAlive(lane);
@@ -1495,7 +1496,7 @@ public final class MainActivity extends Activity {
         applyActiveSurface();
     }
 
-        private void restoreTabState() {
+    private void restoreTabState() {
         android.content.SharedPreferences prefs =
                 getSharedPreferences(TAB_PREFS, MODE_PRIVATE);
         String encoded = prefs.getString(TAB_LIST_KEY, "[]");
@@ -2277,7 +2278,7 @@ public final class MainActivity extends Activity {
         if (profile == null) return;
         tabController.maximize(profile.id);
         persistTabState();
-        showPage(PAGE_HOME);
+        showPage(PAGE_PROFILES);
         refreshTabs();
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
@@ -2516,7 +2517,7 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-        private EditText input(String hint) {
+    private EditText input(String hint) {
         EditText field = new EditText(this);
         field.setSingleLine(true);
         field.setTextColor(FG);
