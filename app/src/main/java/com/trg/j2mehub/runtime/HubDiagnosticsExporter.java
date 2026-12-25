@@ -29,7 +29,7 @@ public final class HubDiagnosticsExporter {
         DevicePerformanceProfile device = new DevicePerformanceMonitor(context).snapshot();
         StringBuilder report = new StringBuilder(4096);
         report.append("J2ME HUB DIAGNOSTICS\n");
-        report.append("Generated: ").append(java.time.Instant.now()).append('\n');
+        report.append("Generated epoch ms: ").append(System.currentTimeMillis()).append('\n');
         report.append("Package: ").append(context.getPackageName()).append('\n');
         report.append("Android: ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
