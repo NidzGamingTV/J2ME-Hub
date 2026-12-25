@@ -1016,6 +1016,9 @@ public final class MainActivity extends Activity {
         com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
         sessionRecoveryStore.markRunning(profileId);
         attachedSessionSurfaces.add(profileId);
+        if (sessionControlStore.isPaused(profileId)) {
+            setSessionPaused(profileId, true);
+        }
         if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
 
         return true;
@@ -1561,6 +1564,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Remove", (dialog, which) -> {
                     com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
                     closeProfileTab(profile.id);
+                    com.trg.j2mehub.runtime.MacroStore.clearProfile(this, profile.id);
                     accountStore.delete(profile.id);
                     refreshProfileCards();
                 })
