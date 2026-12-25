@@ -21,6 +21,7 @@ public final class ScheduledLaunchReceiver extends BroadcastReceiver {
         if (intent == null || !"com.trg.j2mehub.SCHEDULED_LAUNCH".equals(intent.getAction())) return;
         long profileId = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, 0L);
         if (profileId <= 0L) return;
+        ScheduledLaunchScheduler.cancel(context, profileId);
         String profileName = intent.getStringExtra("com.trg.j2mehub.SCHEDULED_PROFILE_NAME");
         NotificationManager manager = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
