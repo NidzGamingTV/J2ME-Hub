@@ -20,6 +20,7 @@ MAIN = "android.intent.action.MAIN"
 LAUNCHER = "android.intent.category.LAUNCHER"
 SESSION_ROOT_EXTRA = "com.trg.j2mehub.SESSION_ROOT"
 KEEP_ALIVE_EXTRA = "com.trg.j2mehub.KEEP_ALIVE"
+GAME_SHA256_EXTRA = "com.trg.j2mehub.GAME_SHA256"
 
 
 def replace_once(text: str, old: str, new: str, label: str) -> str:
@@ -262,7 +263,8 @@ def patch_runtime() -> None:
 \t\tString hubSessionRoot = intent.getStringExtra("{SESSION_ROOT_EXTRA}");
 \t\tif (hubSessionRoot != null && !hubSessionRoot.trim().isEmpty()) {{
 \t\t\tConfig.setSessionRoot(hubSessionRoot);
-\t\t}}''',
+\t\t}}
+\t\tString hubGameSha256 = intent.getStringExtra("{GAME_SHA256_EXTRA}");''',
         "per-session root initialization",
     )
     activity = replace_once(
@@ -316,7 +318,85 @@ def patch_runtime() -> None:
 \tpublic void setCurrent(Displayable displayable) {""",
         "per-profile runtime FPS, scaling, keypad opacity, and orientation settings",
     )
+    activity = replace_once(
+        activity,
+        "microLoader = new MicroLoader(this, appPath);",
+        "microLoader = new MicroLoader(this, appPath, hubGameSha256);",
+        "pass Game Vault identity into the per-profile loader",
+    )
     activity_path.write_text(activity, encoding="utf-8")
+
+    loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
+    loader = loader_path.read_text(encoding="utf-8")
+    loader = replace_once(
+        loader,
+        "\tprivate final String appDirName;\n",
+        "\tprivate final String appDirName;\n\tprivate final String hubGameSha256;\n",
+        "profile-specific dex cache identity field",
+    )
+    loader = replace_once(
+        loader,
+        "\tMicroLoader(Context context, String appPath) {\n\t\tthis.context = context;",
+        "\tMicroLoader(Context context, String appPath, String hubGameSha256) {\n\t\tthis.context = context;\n\t\tthis.hubGameSha256 = hubGameSha256 != null && hubGameSha256.matches(\"[a-f0-9]{64}\") ? hubGameSha256 : null;",
+        "per-profile Game Vault hash constructor",
+    )
+    loader = replace_once(
+        loader,
+        """\t\t\tFile dexSource = new File(appDir, Config.MIDLET_DEX_FILE);
+\t\t\tFile codeCacheDir = ContextCompat.getCodeCacheDir(context);
+\t\t\tFile dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);
+\t\t\tif (dexOptDir.exists()) {
+\t\t\t\tFileUtils.clearDirectory(dexOptDir);
+\t\t\t} else if (!dexOptDir.mkdir()) {
+\t\t\t\tthrow new IOException("Can't create directory: [" + dexOptDir + ']');
+\t\t\t}
+\t\t\tFile dexCache = new File(dexOptDir, appDirName);
+\t\t\tFilesKt.copyTo(dexSource, dexCache, true, ConstantsKt.DEFAULT_BUFFER_SIZE);""",
+        """\t\t\tFile dexSource = new File(appDir, Config.MIDLET_DEX_FILE);
+\t\t\tFile codeCacheDir = ContextCompat.getCodeCacheDir(context);
+\t\t\tFile dexOptDir;
+\t\t\tFile dexCache;
+\t\t\tif (hubGameSha256 != null) {
+\t\t\t\tString profileRootName = new File(Config.getEmulatorDir()).getName();
+\t\t\t\tdexOptDir = new File(new File(new File(codeCacheDir, "j2mehub"), BuildConfig.VERSION_NAME),
+\t\t\t\t\t\tprofileRootName + File.separator + hubGameSha256);
+\t\t\t\tif (!dexOptDir.isDirectory() && !dexOptDir.mkdirs()) {
+\t\t\t\t\tthrow new IOException("Can't create profile-specific dex cache: [" + dexOptDir + ']');
+\t\t\t\t}
+\t\t\t\tdexCache = new File(dexOptDir, "converted.dex");
+\t\t\t\tFile readyMarker = new File(dexOptDir, "cache.ready");
+\t\t\t\tif (!readyMarker.isFile() || !dexCache.isFile() || dexCache.length() != dexSource.length()) {
+\t\t\t\t\tif (dexCache.exists() && !dexCache.delete()) {
+\t\t\t\t\t\tthrow new IOException("Can't replace profile-specific dex cache: [" + dexCache + ']');
+\t\t\t\t\t}
+\t\t\t\t\tif (readyMarker.exists() && !readyMarker.delete()) {
+\t\t\t\t\t\tthrow new IOException("Can't reset profile-specific dex cache marker: [" + readyMarker + ']');
+\t\t\t\t\t}
+\t\t\t\t\tFile tempDex = new File(dexOptDir, "converted.dex.tmp");
+\t\t\t\t\tif (tempDex.exists() && !tempDex.delete()) {
+\t\t\t\t\t\tthrow new IOException("Can't remove incomplete dex cache: [" + tempDex + ']');
+\t\t\t\t\t}
+\t\t\t\t\tFilesKt.copyTo(dexSource, tempDex, false, ConstantsKt.DEFAULT_BUFFER_SIZE);
+\t\t\t\t\tif (tempDex.length() != dexSource.length() || !tempDex.renameTo(dexCache)) {
+\t\t\t\t\t\tthrow new IOException("Can't finalize profile-specific dex cache: [" + dexCache + ']');
+\t\t\t\t\t}
+\t\t\t\t\tif (!readyMarker.createNewFile()) {
+\t\t\t\t\t\tthrow new IOException("Can't mark profile-specific dex cache ready: [" + readyMarker + ']');
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t} else {
+\t\t\t\tdexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);
+\t\t\t\tif (dexOptDir.exists()) {
+\t\t\t\t\tFileUtils.clearDirectory(dexOptDir);
+\t\t\t\t} else if (!dexOptDir.mkdir()) {
+\t\t\t\t\tthrow new IOException("Can't create directory: [" + dexOptDir + ']');
+\t\t\t\t}
+\t\t\t\tdexCache = new File(dexOptDir, appDirName);
+\t\t\t\tFilesKt.copyTo(dexSource, dexCache, true, ConstantsKt.DEFAULT_BUFFER_SIZE);
+\t\t\t}""",
+        "profile-scoped reusable dex optimization cache",
+    )
+    loader_path.write_text(loader, encoding="utf-8")
 
 def verify() -> None:
     result = subprocess.run(
