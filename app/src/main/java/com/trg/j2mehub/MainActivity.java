@@ -126,7 +126,6 @@ public final class MainActivity extends Activity {
     private final Set<Long> readySessionSurfaces = new HashSet<>();
     private final Set<Long> attachedSessionSurfaces = new HashSet<>();
     private final Map<Long, String> appliedSessionSettings = new HashMap<>();
-    private final Map<Long, Long> sessionSettingsRevisions = new HashMap<>();
     private final Map<Long, AccountProfile> profileCache = new HashMap<>();
     private boolean profileCacheInitialized;
     private long effectiveForegroundProfileId;
@@ -1459,8 +1458,7 @@ public final class MainActivity extends Activity {
                                         profileSettings.targetFps, foreground));
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION,
-                                sessionSettingsRevisions.containsKey(profile.id)
-                                        ? sessionSettingsRevisions.get(profile.id) : 0L);
+                                android.os.SystemClock.elapsedRealtimeNanos());
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                                 foreground && profileSettings.keepScreenOn);
@@ -1686,7 +1684,6 @@ public final class MainActivity extends Activity {
         readySessionSurfaces.remove(profileId);
         pendingSurfaceProfiles.remove(profileId);
         appliedSessionSettings.remove(profileId);
-        sessionSettingsRevisions.remove(profileId);
         if (effectiveForegroundProfileId == profileId) effectiveForegroundProfileId = 0L;
         sessionRecoveryStore.markStopped(profileId);
         sessionControlStore.clear(profileId);
@@ -1895,9 +1892,10 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        long revision = sessionSettingsRevisions.containsKey(profileId)
-                ? sessionSettingsRevisions.get(profileId) + 1L : 1L;
-        sessionSettingsRevisions.put(profileId, revision);
+        // Device elapsed-realtime is monotonic across Hub process restarts,
+        // so a delayed background command from an older Hub instance can never
+        // detach a newly reattached foreground surface.
+        long revision = android.os.SystemClock.elapsedRealtimeNanos();
         appliedSessionSettings.put(profileId, stateKey);
 
         if (lane == null || !attachedSessionSurfaces.contains(profileId)
