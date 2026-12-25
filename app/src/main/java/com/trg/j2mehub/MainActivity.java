@@ -91,6 +91,7 @@ public final class MainActivity extends Activity {
     private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
     private DevicePerformanceMonitor performanceMonitor;
     private TextView performanceSummary;
+    private TextView storageSummary;
     private String activeGroupFilter = "";
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
@@ -202,6 +203,8 @@ public final class MainActivity extends Activity {
         card.addView(text("ADAPTIVE PERFORMANCE", 11, GOLD, true));
         performanceSummary = text("", 13, FG, true);
         addTop(card, performanceSummary, 6);
+        storageSummary = text("", 11, MUTED, false);
+        addTop(card, storageSummary, 3);
         TextView detail = text(
                 "Hub adjusts the live-session limit using device RAM and memory headroom. The six worker slots are a software maximum, not a device guarantee.",
                 11, MUTED, false);
@@ -213,6 +216,9 @@ public final class MainActivity extends Activity {
         Button cap = button("Set maximum live sessions", PANEL_ALT, FG);
         cap.setOnClickListener(v -> showSessionCapDialog());
         addTop(card, cap, 6);
+        Button cleanup = button("Clean unused Vault files", PANEL_ALT, FG);
+        cleanup.setOnClickListener(v -> showVaultCleanupDialog());
+        addTop(card, cleanup, 6);
         Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
         diagnostics.setOnClickListener(v -> openDiagnosticsExporter());
         addTop(card, diagnostics, 6);
@@ -231,6 +237,31 @@ public final class MainActivity extends Activity {
         String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
         performanceSummary.setText(mode.name() + " MODE  ·  " + active + "/" + limit
                 + " LIVE SESSIONS  ·  " + cap + " CAP");
+        long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
+        long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
+        if (storageSummary != null) {
+            storageSummary.setText("VAULT " + formatSize(vaultBytes)
+                    + "  ·  GAME DATA " + formatSize(sessionBytes));
+        }
+    }
+
+    private void showVaultCleanupDialog() {
+        long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
+        new AlertDialog.Builder(this)
+                .setTitle("Clean unused Vault files?")
+                .setMessage("This removes only JAR copies that no saved profile references and import .part files older than 24 hours. Session saves and RMS data are never removed. Current Vault size: "
+                        + formatSize(vaultBytes))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clean", (dialog, which) -> importExecutor.execute(() -> {
+                    long freed = com.trg.j2mehub.data.VaultStorageManager.cleanupUnusedJars(
+                            getApplicationContext(), accountStore.getAll());
+                    mainHandler.post(() -> {
+                        refreshPerformanceCard();
+                        Toast.makeText(this, "Freed " + formatSize(freed)
+                                + " from unused Vault files.", Toast.LENGTH_LONG).show();
+                    });
+                }))
+                .show();
     }
 
     private void showSessionCapDialog() {
