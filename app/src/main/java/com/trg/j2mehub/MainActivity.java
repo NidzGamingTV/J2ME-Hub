@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
         addTop(brand, subtitle, 1);
         header.addView(brand, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView slots = text("6 GAME SLOTS", 10, GOLD, true);
+        TextView slots = text("MULTI-SESSION", 10, GOLD, true);
         slots.setPadding(dp(10), dp(7), dp(10), dp(7));
         slots.setBackground(roundRect(PANEL_ALT, dp(18)));
         header.addView(slots);
@@ -773,13 +773,13 @@ public final class MainActivity extends Activity {
 
     private View buildSessionManagerCard() {
         LinearLayout card = panel();
-        card.addView(text("SESSION CAPACITY", 11, GOLD, true));
+        card.addView(text("ACTIVE GAME SESSIONS", 11, GOLD, true));
         capacitySummary = text("", 13, FG, true);
         addTop(card, capacitySummary, 6);
         storageSummary = text("", 11, MUTED, false);
         addTop(card, storageSummary, 3);
         TextView detail = text(
-                "All six worker slots are available. The number of stable games at once still depends on your device's available memory and temperature.",
+                "Each profile runs in its own isolated Android worker process. Practical concurrency depends on available RAM and Android process management; the app does not apply adaptive or six-session caps.",
                 11, MUTED, false);
         detail.setLineSpacing(dp(3), 1f);
         addTop(card, detail, 4);
@@ -811,8 +811,7 @@ public final class MainActivity extends Activity {
     private void refreshSessionCapacityCard() {
         if (capacitySummary == null || sessionProcessManager == null) return;
         int active = sessionProcessManager.getReservedSessionCount();
-        int capacity = SessionLanePool.Lane.values().length;
-        capacitySummary.setText(getString(R.string.session_capacity_summary, active, capacity));
+        capacitySummary.setText(getString(R.string.session_active_count, active));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
@@ -1151,8 +1150,7 @@ public final class MainActivity extends Activity {
         if (assignedLane == null
                 && sessionProcessManager.getReservedSessionCount() >= workerCapacity) {
             refreshSessionCapacityCard();
-            Toast.makeText(this, "All " + workerCapacity
-                    + " live worker slots are occupied. Close a game tab before opening another.",
+            Toast.makeText(this, "No free isolated game worker is available. Close a session and try again.",
                     Toast.LENGTH_LONG).show();
             return;
         }
