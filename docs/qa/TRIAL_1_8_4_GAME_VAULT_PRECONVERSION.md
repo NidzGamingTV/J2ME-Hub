@@ -33,7 +33,7 @@ Older profiles that already have a raw JAR in Game Vault are migrated lazily: th
 | Check | Expected | Status |
 |---|---|---|
 | VaultGameTest | Ready/unconverted status and app path validation | CI |
-| AccountStoreTest | Existing profiles preserved; profile can reference Vault asset | CI |
+| AccountProfileRulesTest | Profile validation and existing profile labels | CI |
 | ProfileLibraryQueryTest | Search, group filters and sort modes preserved | CI |
 | SessionLanePoolTest | Six unique worker slots and seventh-slot rejection | CI |
 | Android lint | No Hub-owned lint warnings/errors | CI |
