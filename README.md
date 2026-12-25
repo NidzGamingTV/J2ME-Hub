@@ -1,11 +1,13 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.4
+## Current feature-suite build: Trial 1.8.5
 
-Trial 1.8.4 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available, adds searchable/sortable profile management, and changes the game workflow to a central pre-converted Game Vault. Each JAR is converted once in the Vault; profiles select an existing converted game.
+Trial 1.8.5 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available, retains searchable/sortable profile management and the central pre-converted Game Vault, and reorganizes the app into four simple sections: Home, Profiles, Game Vault, and Tools. Profile cards now show only the essential account and launch information; less frequently used actions are grouped under Manage profile.
 
 ### Implemented in this feature suite
 
+- Simple bottom navigation separates Home (active game tabs), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics).
+- Compact profile cards put launch first and group advanced actions such as game settings, backups, macros, reminders and removal in one Manage profile menu.
 - One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
 - Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Workers load the immutable converted Vault directory directly; only profile-specific configuration and RMS/data folders are created under each profile session root. A reusable DEX cache is isolated by profile and Vault-game SHA-256, so one worker does not clear another worker's cache.
 - Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
