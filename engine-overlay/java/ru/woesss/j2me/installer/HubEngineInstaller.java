@@ -138,9 +138,8 @@ public final class HubEngineInstaller {
             throw new IOException("Choose a converted game from Game Vault before launching this profile.");
         }
 
-        File sourceDirectory = new File(new File(preparedVaultRoot, "converted"), game.appPath)
-                .getCanonicalFile();
         File preparedConvertedRoot = new File(preparedVaultRoot, "converted").getCanonicalFile();
+        File sourceDirectory = new File(preparedConvertedRoot, game.appPath).getCanonicalFile();
         if (!preparedConvertedRoot.equals(sourceDirectory.getParentFile())) {
             throw new IOException("Converted game path escaped its Game Vault entry.");
         }
@@ -151,53 +150,12 @@ public final class HubEngineInstaller {
         }
         Config.setSessionRoot(sessionRoot.getAbsolutePath());
 
-        AppListModel model = new AppListModel();
-        AppRepository repository = model.getAppRepository();
-        try {
-            AppItem existing = repository.get(game.title, game.vendor);
-            String profileAppPath = existing == null
-                    ? "hub_" + game.asset.sha256.substring(0, 16)
-                    : existing.getPath();
-            if (!isSafeAppPath(profileAppPath)) {
-                throw new IOException("The profile engine catalogue returned an invalid app path.");
-            }
-
-            File destinationDirectory = new File(Config.getAppDir(), profileAppPath).getCanonicalFile();
-            File convertedBase = new File(Config.getAppDir()).getCanonicalFile();
-            if (!convertedBase.equals(destinationDirectory.getParentFile())) {
-                throw new IOException("Profile converted-game path escaped its session directory.");
-            }
-
-            File marker = new File(sessionRoot, ".j2mehub-vault-game.sha256");
-            boolean sameGame = game.asset.sha256.equals(readText(marker));
-            boolean destinationReady = hasConvertedFiles(destinationDirectory);
-            if (!sameGame || !destinationReady) {
-                if (destinationDirectory.exists() && !FileUtils.deleteDirectory(destinationDirectory)) {
-                    throw new IOException("Unable to replace the profile's previous converted game files.");
-                }
-                copyDirectory(sourceDirectory, destinationDirectory);
-                validateConvertedDirectory(destinationDirectory);
-            }
-
-            AppItem profileItem = new AppItem(profileAppPath, game.title, game.vendor, game.version);
-            if (existing != null) profileItem.setId(existing.getId());
-            if (new File(destinationDirectory, "icon.png").isFile()) {
-                profileItem.setImagePathExt(Config.MIDLET_ICON_FILE);
-            }
-            repository.insert(profileItem);
-            AppItem persisted = awaitCatalogueEntry(repository, game.title, game.vendor);
-            if (persisted == null || !profileAppPath.equals(persisted.getPath())) {
-                throw new IOException("The profile's private engine catalogue did not save the Vault game.");
-            }
-
-            ensureProfileConfig(profileAppPath);
-            if (!sameGame || !destinationReady) {
-                writeTextAtomically(marker, game.asset.sha256);
-            }
-            return toInstalledGame(persisted, destinationDirectory, sessionRoot);
-        } finally {
-            repository.close();
-        }
+        // Converted JAR assets are immutable and shared directly from Game Vault.
+        // Only per-profile config/RMS directories are created under the session root.
+        // This avoids copying a large converted.dex/res.jar pair at every first launch.
+        ensureProfileConfig(game.appPath);
+        return toInstalledGame(game.title, sourceDirectory, sessionRoot,
+                game.appPath, game.vendor, game.version);
     }
 
     private static AppItem awaitCatalogueEntry(AppRepository repository,
@@ -222,9 +180,10 @@ public final class HubEngineInstaller {
         }
     }
 
-    private static InstalledGame toInstalledGame(AppItem item, File directory, File root) {
-        return new InstalledGame(item.getTitle(), directory.getAbsolutePath(),
-                root.getAbsolutePath(), item.getPath(), item.getAuthor(), item.getVersion());
+    private static InstalledGame toInstalledGame(String title, File directory, File root,
+                                                   String appPath, String vendor, String version) {
+        return new InstalledGame(title, directory.getAbsolutePath(),
+                root.getAbsolutePath(), appPath, vendor, version);
     }
 
     private static boolean hasConvertedFiles(File directory) {
@@ -246,31 +205,6 @@ public final class HubEngineInstaller {
     private static boolean isSafeAppPath(String path) {
         return path != null && !path.trim().isEmpty() && !path.equals(".")
                 && !path.equals("..") && !path.contains("/") && !path.contains("\\");
-    }
-
-    private static void copyDirectory(File source, File destination) throws IOException {
-        if (source == null || !source.isDirectory()) {
-            throw new IOException("The pre-converted Game Vault directory is missing.");
-        }
-        if (!destination.isDirectory() && !destination.mkdirs()) {
-            throw new IOException("Unable to create the profile's converted game directory.");
-        }
-        File[] children = source.listFiles();
-        if (children == null) throw new IOException("Unable to read pre-converted game files.");
-        for (File child : children) {
-            File target = new File(destination, child.getName());
-            if (child.isDirectory()) {
-                copyDirectory(child, target);
-            } else {
-                try (InputStream input = new BufferedInputStream(new FileInputStream(child));
-                     OutputStream output = new BufferedOutputStream(new FileOutputStream(target))) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    output.flush();
-                }
-            }
-        }
     }
 
     private static String sha256(File file) throws Exception {
