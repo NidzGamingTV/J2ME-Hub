@@ -353,6 +353,24 @@ def patch_runtime() -> None:
     worker_activity_dir = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell"
     for worker_path in sorted(worker_activity_dir.glob("Session*Activity.java")):
         worker_activity = worker_path.read_text(encoding="utf-8")
+        worker_activity = replace_once(
+            worker_activity,
+            "    private long hubSessionGeneration;\\n",
+            "    private long hubSessionGeneration;\\n    private long hubSettingsRevision;\\n",
+            f"settings revision field for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "        hubSessionGeneration = getIntent().getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\\n        IntentFilter filter = new IntentFilter();",
+            "        hubSessionGeneration = getIntent().getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\\n        hubSettingsRevision = getIntent().getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, 0L);\\n        IntentFilter filter = new IntentFilter();",
+            f"initial settings revision for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "            } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {\\n",
+            "            } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {\\n                long requestedRevision = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision);\\n                if (requestedRevision < hubSettingsRevision) return;\\n                hubSettingsRevision = requestedRevision;\\n",
+            f"ignore stale settings broadcasts for {worker_path.stem}",
+        )
         receiver_settings_end = "                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));"
         worker_activity = replace_once(
             worker_activity,
@@ -362,6 +380,12 @@ def patch_runtime() -> None:
                     HubSurfaceHost.release({worker_path.stem}.this);
                 }}''',
             f"release background display host for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "    protected void onNewIntent(Intent intent) {{\\n        super.onNewIntent(intent);",
+            "    protected void onNewIntent(Intent intent) {{\\n        hubSettingsRevision = Math.max(hubSettingsRevision, intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision));\\n        super.onNewIntent(intent);",
+            f"advance settings revision before surface reattach for {worker_path.stem}",
         )
         worker_path.write_text(worker_activity, encoding="utf-8")
 
