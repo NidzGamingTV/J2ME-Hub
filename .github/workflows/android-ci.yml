@@ -44,14 +44,19 @@ jobs:
       - name: Prepare pinned engine integration overlay
         run: python3 tools/prepare_engine_hub_build.py
 
-      - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
+      - name: Verify pinned Gradle wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x engine/J2ME-Loader/gradlew
+          grep -F 'gradle-9.6.0-bin.zip' engine/J2ME-Loader/gradle/wrapper/gradle-wrapper.properties
 
       - name: Run Hub unit tests, lint, and integrated engine APK build
+        shell: bash
         run: |
-          gradle --no-daemon \
+          set -euo pipefail
+          chmod +x engine/J2ME-Loader/gradlew
+          ./engine/J2ME-Loader/gradlew --no-daemon \
             :app:testOpenDebugUnitTest \
             :app:lintOpenDebug \
             :app:assembleOpenDebug
