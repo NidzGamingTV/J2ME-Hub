@@ -41,6 +41,8 @@ public final class HubDiagnosticsExporter {
         report.append("Low RAM device: ").append(device.lowRamDevice).append('\n');
         report.append("Battery saver: ").append(device.powerSaveMode).append('\n');
         report.append("Thermal status: ").append(device.thermalStatus).append('\n');
+        report.append("Battery saver: ").append(device.powerSaveMode).append('\n');
+        report.append("Thermal status: ").append(device.thermalStatus).append('\n');
         report.append("App heap limit MB: ").append(device.appHeapLimitMb).append('\n');
         report.append("Performance mode: ").append(preferences.getMode()).append('\n');
         report.append("Manual session cap: ").append(preferences.getManualSessionLimit()).append('\n');
@@ -60,11 +62,16 @@ public final class HubDiagnosticsExporter {
         for (AccountProfile profile : profiles) {
             SessionLanePool.Lane lane = sessions.findLane(profile.id);
             boolean running = lane != null && sessions.isProcessAlive(lane);
+            long uptime = running ? sessions.getAssignedDurationMillis(lane, profile.id) : 0L;
+            SessionHealthStore health = new SessionHealthStore(context);
             report.append("Profile ").append(profile.id)
                     .append(": ").append(safe(profile.displayName))
                     .append(" | game=").append(safe(profile.gameTitle))
                     .append(" | jar=").append(profile.hasPrivateJarCopy() ? "private-copy" : "not-imported")
                     .append(" | session=").append(running ? lane.name() : "not-running")
+                    .append(" | uptime_ms=").append(uptime)
+                    .append(" | crashes=").append(health.getCrashCount(profile.id))
+                    .append(" | recoveries=").append(health.getRecoveryCount(profile.id))
                     .append('\n');
         }
 
