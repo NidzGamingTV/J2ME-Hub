@@ -2,4 +2,9 @@
     <string name="app_name">J2ME Hub</string>
     <string name="default_game_title">Java ME Game</string>
     <string name="vault_ready_count">%1$d/%2$d</string>
+    <string name="session_mode_accounts">ACCTS</string>
+    <string name="delete_profiles">Delete</string>
+    <string name="delete_profiles_count">Delete (%1$d)</string>
+    <string name="group_filter_all">All groups</string>
+    <string name="value_unavailable">—</string>
 </resources>
