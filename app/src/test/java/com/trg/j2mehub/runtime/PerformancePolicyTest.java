@@ -41,6 +41,27 @@ public final class PerformancePolicyTest {
     }
 
     @Test
+    public void batterySaverAndThermalPressureReduceTheSessionBudget() {
+        DevicePerformanceProfile highEnd = new DevicePerformanceProfile(
+                12L * 1024L * 1024L * 1024L,
+                4L * 1024L * 1024L * 1024L,
+                8, 512, false, true, 0);
+        assertEquals(2, PerformancePolicy.recommendedSessionLimit(highEnd));
+
+        DevicePerformanceProfile warm = new DevicePerformanceProfile(
+                12L * 1024L * 1024L * 1024L,
+                4L * 1024L * 1024L * 1024L,
+                8, 512, false, false, 3);
+        assertEquals(2, PerformancePolicy.recommendedSessionLimit(warm));
+
+        DevicePerformanceProfile severe = new DevicePerformanceProfile(
+                12L * 1024L * 1024L * 1024L,
+                4L * 1024L * 1024L * 1024L,
+                8, 512, false, false, 4);
+        assertEquals(1, PerformancePolicy.recommendedSessionLimit(severe));
+    }
+
+    @Test
     public void presetsExposeExpectedRenderBudgets() {
         assertEquals(15, PerformancePolicy.targetFps(PerformanceMode.LITE));
         assertEquals(20, PerformancePolicy.targetFps(PerformanceMode.BALANCED));
