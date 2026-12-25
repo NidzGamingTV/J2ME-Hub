@@ -161,6 +161,10 @@ public final class MainActivity extends Activity {
         sessionHealthStore = new com.trg.j2mehub.runtime.SessionHealthStore(this);
         sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
+        // Always cold-start into the account manager. Saved tabs remain in the
+        // strip model and their workers are resumed only when the user opens one.
+        tabController.minimize();
+        persistTabState();
         renderScreen();
         handleScheduledLaunch(getIntent());
     }
@@ -1513,8 +1517,8 @@ public final class MainActivity extends Activity {
         if (!tabController.isMaximized()) return;
         tabController.minimize();
         persistTabState();
-        applyGamePresentation();
         applyActiveSurface();
+        applyGamePresentation();
     }
 
     private void restoreTabState() {
@@ -1559,8 +1563,10 @@ public final class MainActivity extends Activity {
         if (tabStrip == null) return;
         List<GameTab> tabs = tabController.getTabs();
         tabStrip.setTabs(tabs, tabController.getActiveProfileId());
-        applyGamePresentation();
+        // Apply worker render transitions before changing dock visibility, because
+        // hiding the active SurfaceView can synchronously destroy its display surface.
         applyActiveSurface();
+        applyGamePresentation();
         refreshTabCounters();
     }
 
