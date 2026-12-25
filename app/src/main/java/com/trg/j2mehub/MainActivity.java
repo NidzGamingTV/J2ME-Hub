@@ -585,7 +585,7 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             if (vaultSummary != null) vaultSummary.setText(getString(R.string.vault_summary_error));
-            if (homeVaultValue != null) homeVaultValue.setText("—");
+            if (homeVaultValue != null) homeVaultValue.setText(R.string.value_unavailable);
             if (vaultGamesContainer != null) {
                 vaultGamesContainer.removeAllViews();
                 addTop(vaultGamesContainer,
@@ -1018,7 +1018,7 @@ public final class MainActivity extends Activity {
         addTop(section, searchRow, 7);
 
         groupFilterButton = compactAction(activeGroupFilter.isEmpty()
-                ? "All groups" : activeGroupFilter, PANEL_ALT, FG);
+                ? getString(R.string.group_filter_all) : activeGroupFilter, PANEL_ALT, FG);
         groupFilterButton.setOnClickListener(v -> showGroupFilterDialog());
         addTop(section, groupFilterButton, 6);
         return section;
@@ -1084,7 +1084,8 @@ public final class MainActivity extends Activity {
     private void updateDeleteSelectedButton() {
         if (deleteSelectedButton == null) return;
         int selected = selectedProfileIds.size();
-        deleteSelectedButton.setText(selected == 0 ? "Delete" : "Delete (" + selected + ")");
+        deleteSelectedButton.setText(selected == 0 ? R.string.delete_profiles
+                : getString(R.string.delete_profiles_count, selected));
         deleteSelectedButton.setEnabled(selected > 0);
         deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
     }
@@ -1799,7 +1800,7 @@ public final class MainActivity extends Activity {
                     ? View.VISIBLE : View.GONE);
         }
         if (sessionModeButton != null) {
-            sessionModeButton.setText("ACCTS");
+            sessionModeButton.setText(R.string.session_mode_accounts);
             sessionModeButton.setContentDescription("Minimize the current game tab");
         }
 
