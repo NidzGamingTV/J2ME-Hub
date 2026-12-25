@@ -7,6 +7,7 @@ Use the user's two supplied reference screenshots as the visual direction: one c
 ## Implemented UI
 
 - Lock the Hub launcher/account-manager Activity to portrait.
+- Inflate only the account manager at cold start; build Game Vault and Memory/Tools pages on first visit.
 - Replace the initial dashboard experience with the account list as the first screen.
 - Show compact counters for saved accounts, open tabs and allocated workers.
 - Show five compact top actions: Setup, Memory, Proxy, Add and Delete.
@@ -34,7 +35,7 @@ Install Trial 1.8.8 side-by-side with Trial 1.8.7 and keep earlier known-good tr
 
 | Test | Expected | Status |
 |---|---|---|
-| Fresh launch on portrait phone | Account manager is the first screen and remains portrait | NOT RUN |
+| Fresh launch on portrait phone | Account manager is the first screen, remains portrait, and does not inflate Vault/Tools pages in advance | NOT RUN |
 | Narrow phone width (320–360 dp) | Toolbar labels and account row actions fit without clipping or horizontal overflow | NOT RUN |
 | Account list with 100+ profiles | Scrolling and 20-item pagination remain responsive | NOT RUN |
 | Search, sort and group filter | Existing results and ordering remain correct | NOT RUN |
