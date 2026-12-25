@@ -1,13 +1,14 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.2
+## Current feature-suite build: Trial 1.8.3
 
-Trial 1.8.2 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It removes adaptive concurrency limits so all six configured worker slots remain available regardless of RAM, battery-saver, or thermal readings.
+Trial 1.8.3 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available without adaptive concurrency caps and adds local profile search plus sorting for large saved-account libraries.
 
 ### Implemented in this feature suite
 
 - One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
 - Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
+- Search saved profiles by account name, game title, IGN or group. Combine search with the group filter and sort by recently added, account name, game title or group; pagination remains at 20 cards per page.
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
 - Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
@@ -23,9 +24,9 @@ Trial 1.8.2 continues the cumulative feature suite built on Trial 1.2.1 and the 
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
 - The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
-- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_2_NO_ADAPTIVE_SESSION_CAP.md.
+- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_3_PROFILE_SEARCH_SORT.md.
 
-Trial 1.8.2 uses package suffix `.trial182` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
+Trial 1.8.3 uses package suffix `.trial183` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 
