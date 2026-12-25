@@ -1510,6 +1510,7 @@ public final class MainActivity extends Activity {
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
         boolean alive = lane != null && sessionProcessManager.isProcessAlive(lane);
         if (!alive) {
+            if (lane != null) sessionProcessManager.release(lane, profileId);
             AccountProfile profile = findProfile(profileId);
             if (profile != null) {
                 launchProfile(profile, false);
