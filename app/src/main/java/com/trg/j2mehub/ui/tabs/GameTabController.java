@@ -16,12 +16,14 @@ import java.util.Map;
 public final class GameTabController {
     private final LinkedHashMap<Long, GameTab> tabs = new LinkedHashMap<>();
     private long activeProfileId;
+    private long maximizedProfileId;
 
     /** Opens a profile as a tab, selecting it; duplicate profile IDs are reused. */
     public synchronized GameTab open(long profileId, String title) {
         GameTab tab = new GameTab(profileId, title);
         tabs.put(profileId, tab);
         activeProfileId = profileId;
+        if (maximizedProfileId != profileId) maximizedProfileId = 0L;
         return tab;
     }
 
@@ -29,7 +31,34 @@ public final class GameTabController {
     public synchronized boolean select(long profileId) {
         if (!tabs.containsKey(profileId)) return false;
         activeProfileId = profileId;
+        if (maximizedProfileId != profileId) maximizedProfileId = 0L;
         return true;
+    }
+
+    /** Makes one open tab fill the game area. Only one tab may be maximized. */
+    public synchronized boolean maximize(long profileId) {
+        if (!tabs.containsKey(profileId)) return false;
+        activeProfileId = profileId;
+        maximizedProfileId = profileId;
+        return true;
+    }
+
+    /** Returns to the Hub without closing the selected tab or its worker. */
+    public synchronized void minimize() {
+        maximizedProfileId = 0L;
+    }
+
+    public synchronized boolean isMaximized() {
+        return maximizedProfileId > 0L && tabs.containsKey(maximizedProfileId);
+    }
+
+    public synchronized boolean isMaximized(long profileId) {
+        return profileId > 0L && maximizedProfileId == profileId
+                && tabs.containsKey(profileId);
+    }
+
+    public synchronized long getMaximizedProfileId() {
+        return isMaximized() ? maximizedProfileId : 0L;
     }
 
     /**
@@ -43,9 +72,11 @@ public final class GameTabController {
         int formerIndex = indexOf(profileId);
         boolean closingActive = activeProfileId == profileId;
         tabs.remove(profileId);
+        if (maximizedProfileId == profileId) maximizedProfileId = 0L;
 
         if (tabs.isEmpty()) {
             activeProfileId = 0L;
+            maximizedProfileId = 0L;
         } else if (closingActive) {
             int nextIndex = Math.min(formerIndex, tabs.size() - 1);
             activeProfileId = profileIdAt(nextIndex);
@@ -56,6 +87,7 @@ public final class GameTabController {
     public synchronized void closeAll() {
         tabs.clear();
         activeProfileId = 0L;
+        maximizedProfileId = 0L;
     }
 
     public synchronized boolean isOpen(long profileId) {
@@ -81,7 +113,7 @@ public final class GameTabController {
 
     /** Captures tab order and selection for Activity/process-state persistence. */
     public synchronized SavedState saveState() {
-        return new SavedState(new ArrayList<>(tabs.values()), activeProfileId);
+        return new SavedState(new ArrayList<>(tabs.values()), activeProfileId, maximizedProfileId);
     }
 
     /** Restores tab metadata only; it does not start game sessions. */
@@ -100,6 +132,10 @@ public final class GameTabController {
             controller.activeProfileId = selected;
         } else if (!controller.tabs.isEmpty()) {
             controller.activeProfileId = controller.profileIdAt(0);
+        }
+        if (controller.tabs.containsKey(state.maximizedProfileId)) {
+            controller.maximizedProfileId = state.maximizedProfileId;
+            controller.activeProfileId = state.maximizedProfileId;
         }
         return controller;
     }
@@ -125,10 +161,16 @@ public final class GameTabController {
     public static final class SavedState {
         private final List<GameTab> tabs;
         private final long activeProfileId;
+        private final long maximizedProfileId;
 
-        SavedState(List<GameTab> tabs, long activeProfileId) {
+        SavedState(List<GameTab> tabs, long activeProfileId, long maximizedProfileId) {
             this.tabs = Collections.unmodifiableList(new ArrayList<>(tabs));
             this.activeProfileId = activeProfileId;
+            this.maximizedProfileId = maximizedProfileId;
+        }
+
+        SavedState(List<GameTab> tabs, long activeProfileId) {
+            this(tabs, activeProfileId, 0L);
         }
 
         public List<GameTab> getTabs() {
@@ -137,6 +179,10 @@ public final class GameTabController {
 
         public long getActiveProfileId() {
             return activeProfileId;
+        }
+
+        public long getMaximizedProfileId() {
+            return maximizedProfileId;
         }
     }
 }
