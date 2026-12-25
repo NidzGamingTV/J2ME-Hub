@@ -214,8 +214,14 @@ public final class GameVault {
             VaultGame game = getGame(hash);
             if (game != null) games.add(game);
         }
-        Collections.sort(games, Comparator.comparing(
-                item -> item.title.toLowerCase(java.util.Locale.ROOT)));
+        Collections.sort(games, new Comparator<VaultGame>() {
+            @Override
+            public int compare(VaultGame left, VaultGame right) {
+                String leftTitle = left.title.toLowerCase(java.util.Locale.ROOT);
+                String rightTitle = right.title.toLowerCase(java.util.Locale.ROOT);
+                return leftTitle.compareTo(rightTitle);
+            }
+        });
         return games;
     }
 
