@@ -1,5 +1,6 @@
 package com.trg.j2mehub;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
@@ -143,6 +144,7 @@ public final class MainActivity extends Activity {
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
 
     @Override
+    @SuppressLint("SourceLockedOrientationActivity")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
