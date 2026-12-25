@@ -63,7 +63,7 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.7"',
+        '        versionName = "0.8.0-trial1.8.8"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,10 +79,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial187"',
+        '            applicationIdSuffix = ".trial188"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.7", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.8", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -123,6 +123,7 @@ def patch_manifest() -> None:
         exported="true",
         launchMode="singleTask",
         configChanges="orientation|screenSize|keyboardHidden",
+        screenOrientation="portrait",
     )
     if not hub.findall("intent-filter"):
         intent_filter = ET.SubElement(hub, "intent-filter")
