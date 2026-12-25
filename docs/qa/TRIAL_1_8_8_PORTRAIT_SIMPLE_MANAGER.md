@@ -14,7 +14,7 @@ Use the user's two supplied reference screenshots as the visual direction: one c
 - Setup opens Game Vault; Memory opens Tools and storage/session diagnostics.
 - Proxy remains visible to match the reference, but it must state clearly that proxy routing is not implemented. It must not silently apply a proxy.
 - Add a checkbox to every account row. Delete only acts on checked profiles and requires confirmation.
-- Keep compact per-account Proxy, Open/Launch, Close/Closed and More actions.
+- Keep compact per-account Proxy, Open/Launch and Close/Closed actions. Advanced actions remain available by tapping the account title or long-pressing the row.
 - Keep search, group filtering, sorting, pagination, profile settings, macros, reminders, backups and Game Vault behavior.
 - Maximize shows the selected game surface with its horizontal tab strip; minimize returns to the portrait account list without closing the worker.
 
@@ -47,7 +47,8 @@ Install Trial 1.8.8 side-by-side with Trial 1.8.7 and keep earlier known-good tr
 | Delete selected accounts | Only selected profiles are removed; Game Vault source/conversion files used by remaining profiles are preserved | NOT RUN |
 | Per-account Open/Launch | Only the selected profile is opened/maximized | NOT RUN |
 | Per-account Close | Only that profile tab/worker is closed | NOT RUN |
-| Account title or long-press | Game settings, backup, macros, reminder, change game and remove profile remain available | NOT RUN |
+| Advanced actions on account title/long-press | Game settings, backup, macros, reminder, change game and remove profile remain available | NOT RUN |
+
 | Minimize a live game | Returns to account list; worker remains alive where Android permits | NOT RUN |
 | Maximize a different tab | Shows only the selected game's surface and keeps tab switching functional | NOT RUN |
 | Cold restart with 12+ saved-open tabs | Account manager appears promptly; game surfaces are restored only on demand | NOT RUN |
