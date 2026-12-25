@@ -45,7 +45,7 @@
 - No game-specific automatic network reconnect or auto-login is claimed. A macro may replay a recorded reconnect sequence if the game accepts it.
 
 ### Diagnostics
-- One-tap report: Android version/device model, RAM/heap/CPU, battery-saver/thermal status, performance mode/cap, worker occupancy, saved profile names/game titles/JAR presence, and storage usage.
+- One-tap report: Android version/device model, RAM/heap/CPU and battery-saver/thermal status for information only, worker occupancy, saved profile names/game titles/JAR presence, and storage usage.
 - Diagnostics export does not include logcat, private JAR contents or game saves.
 
 ## Automated test matrix
@@ -64,7 +64,7 @@
 
 ## Physical-device acceptance matrix
 
-Do not mark any item passed without testing the Trial 1.8.0 APK on the target device.
+Do not mark any item passed without testing the Trial 1.8.2 APK on the target device.
 
 | Test | Expected | Status |
 |---|---|---|
@@ -97,4 +97,4 @@ Do not mark any item passed without testing the Trial 1.8.0 APK on the target de
 - CI must pass unit tests, lint, Hub-owned lint gate and integrated APK assembly.
 - Physical-device rows remain NOT RUN until the user tests them.
 - Do not increase beyond six configured workers in this trial; capacity expansion is a separate architecture change.
-- Preserve Trial 1.3.0 as the known-good baseline and keep the Trial 1.8.0 build separate.
+- Preserve Trial 1.3.0 as the known-good baseline and keep the Trial 1.8.2 build separate.
