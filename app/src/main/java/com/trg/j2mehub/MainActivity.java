@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.content.ComponentCallbacks2;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -98,6 +99,7 @@ public final class MainActivity extends Activity {
     private String activeGroupFilter = "";
     private int visibleProfileCount = 20;
     private boolean bulkStoppingSessions;
+    private boolean temporaryLowMemoryPressure;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -135,8 +137,36 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
+        DevicePerformanceProfile device = performanceMonitor.snapshot();
+        temporaryLowMemoryPressure = device.getAvailableRamMb() < 640L
+                || device.thermalStatus >= 3;
         refreshPerformanceCard();
         recoverOpenSessions();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            temporaryLowMemoryPressure = true;
+        } else if (level <= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
+            DevicePerformanceProfile device = performanceMonitor.snapshot();
+            temporaryLowMemoryPressure = device.getAvailableRamMb() < 640L
+                    || device.thermalStatus >= 3;
+        }
+        if (temporaryLowMemoryPressure) {
+            dispatchAdaptiveThrottle();
+        } else {
+            applyActiveSurface();
+        }
+        refreshPerformanceCard();
+    }
+
+    private void dispatchAdaptiveThrottle() {
+        for (Long profileId : new java.util.ArrayList<>(sessionSurfaces.keySet())) {
+            dispatchEffectiveProfileSettings(profileId,
+                    profileId == tabController.getActiveProfileId());
+        }
     }
 
     @Override
@@ -254,6 +284,7 @@ public final class MainActivity extends Activity {
         PerformanceMode mode = performanceSettingsStore.getMode();
         int manual = performanceSettingsStore.getManualSessionLimit();
         int limit = PerformancePolicy.allowedSessionLimit(device, mode, manual);
+        if (temporaryLowMemoryPressure) limit = Math.min(limit, 1);
         int active = sessionProcessManager.getReservedSessionCount();
         String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
         performanceSummary.setText(mode.name() + " MODE  ·  " + active + "/" + limit
@@ -551,6 +582,7 @@ public final class MainActivity extends Activity {
         DevicePerformanceProfile deviceProfile = performanceMonitor.snapshot();
         int allowedSessions = PerformancePolicy.allowedSessionLimit(deviceProfile,
                 performanceSettingsStore.getMode(), performanceSettingsStore.getManualSessionLimit());
+        if (temporaryLowMemoryPressure) allowedSessions = Math.min(allowedSessions, 1);
         if (assignedLane == null
                 && sessionProcessManager.getReservedSessionCount() >= allowedSessions) {
             refreshPerformanceCard();
@@ -978,7 +1010,7 @@ public final class MainActivity extends Activity {
 
         ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
         PerformanceMode mode = performanceSettingsStore.getMode();
-        int globalFps = PerformancePolicy.targetFps(mode);
+        int globalFps = temporaryLowMemoryPressure ? 8 : PerformancePolicy.targetFps(mode);
         int fps = settings.targetFps <= 0 ? globalFps : Math.min(settings.targetFps, globalFps);
         if (!foreground) {
             int backgroundFps = mode == PerformanceMode.PERFORMANCE ? 20
@@ -993,7 +1025,8 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
                 .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE,
-                        Math.min(settings.renderScale, PerformancePolicy.renderScale(mode)))
+                        Math.min(settings.renderScale, temporaryLowMemoryPressure ? 0.65f
+                                : PerformancePolicy.renderScale(mode)))
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                         foreground && settings.keepScreenOn)
                 .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
