@@ -23,7 +23,8 @@ public final class VaultGame {
     public boolean isSelectable() {
         return converted && !title.trim().isEmpty()
                 && asset.sha256 != null && asset.sha256.matches("[a-f0-9]{64}")
-                && !appPath.isEmpty();
+                && !appPath.isEmpty() && !appPath.equals(".") && !appPath.equals("..")
+                && !appPath.contains("/") && !appPath.contains("\\");
     }
 
     public String displayName() {
