@@ -59,6 +59,7 @@ import ru.woesss.j2me.installer.HubEngineInstaller;
 import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1609,7 +1610,7 @@ public final class MainActivity extends Activity {
     private void selectProfileTab(long profileId) {
         if (!tabController.maximize(profileId)) return;
         persistTabState();
-        showPage(PAGE_HOME);
+        showPage(PAGE_PROFILES);
         refreshTabs();
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
