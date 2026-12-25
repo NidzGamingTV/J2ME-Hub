@@ -25,11 +25,15 @@ public final class SessionProcessManager {
     private final Context appContext;
     private final SharedPreferences preferences;
     private final ActivityManager activityManager;
+    private final SessionHealthStore healthStore;
+    private final SessionRecoveryStore recoveryStore;
 
     public SessionProcessManager(Context context) {
         appContext = context.getApplicationContext();
         preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         activityManager = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+        healthStore = new SessionHealthStore(appContext);
+        recoveryStore = new SessionRecoveryStore(appContext);
         reconcile();
     }
 
@@ -88,6 +92,13 @@ public final class SessionProcessManager {
         return Math.max(0, SessionLanePool.Lane.values().length - getReservedSessionCount());
     }
 
+    public synchronized long getAssignedDurationMillis(SessionLanePool.Lane lane,
+                                                        long profileId) {
+        if (lane == null || profileId <= 0L || getProfile(lane) != profileId) return 0L;
+        long assignedAt = preferences.getLong(timeKey(lane), 0L);
+        return assignedAt <= 0L ? 0L : Math.max(0L, System.currentTimeMillis() - assignedAt);
+    }
+
     public synchronized void reconcile() {
         long now = System.currentTimeMillis();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
@@ -96,6 +107,9 @@ public final class SessionProcessManager {
 
             long assignedAt = preferences.getLong(timeKey(lane), 0L);
             if (assignedAt == 0L || now - assignedAt > PENDING_START_GRACE_MS) {
+                if (recoveryStore.shouldRecover(profileId) && healthStore.wasEverStarted(profileId)) {
+                    healthStore.markCrash(profileId);
+                }
                 clearLane(lane);
             }
         }
@@ -119,6 +133,7 @@ public final class SessionProcessManager {
                 currentGeneration, generation)) {
             prefs.edit().remove(key).remove(timeKey(lane)).apply();
             SessionRecoveryStore.markStopped(context, profileId);
+            new SessionHealthStore(context).markCleanExit(profileId);
         }
     }
 
