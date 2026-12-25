@@ -19,10 +19,8 @@ public final class HubDiagnosticsExporter {
 
     public static void write(Context context, AccountStore store,
                              SessionProcessManager sessions,
-                             PerformanceSettingsStore preferences,
                              OutputStream output) throws IOException {
-        if (context == null || store == null || sessions == null
-                || preferences == null || output == null) {
+        if (context == null || store == null || sessions == null || output == null) {
             throw new IllegalArgumentException("Diagnostics dependencies are required.");
         }
 
@@ -42,8 +40,7 @@ public final class HubDiagnosticsExporter {
         report.append("Battery saver: ").append(device.powerSaveMode).append('\n');
         report.append("Thermal status: ").append(device.thermalStatus).append('\n');
         report.append("App heap limit MB: ").append(device.appHeapLimitMb).append('\n');
-        report.append("Performance mode: ").append(preferences.getMode()).append('\n');
-        report.append("Manual session cap: ").append(preferences.getManualSessionLimit()).append('\n');
+        report.append("Session capacity policy: fixed six-worker architecture; adaptive cap disabled.\n");
         report.append("Reserved worker sessions: ").append(sessions.getReservedSessionCount()).append('\n');
         report.append("Available worker slots: ").append(sessions.getAvailableSessionSlots()).append('\n');
 
