@@ -15,7 +15,7 @@
 - Update only the worker leaving the foreground and the worker entering it. Do not scan all tabs and broadcast updated settings on every tab-strip refresh.
 - Cache each worker's effective settings state by profile, worker generation, settings JSON and foreground/background state. Repeated identical refreshes do not rebroadcast settings.
 - Remove repeated pause broadcasts from surface refresh. A pause is sent only by an explicit per-profile pause action.
-- Cap background Canvas rendering at 10 FPS; the MIDlet worker remains running and the keep-alive lifecycle guard remains enabled.
+- Cap background Canvas rendering at 15 FPS; the MIDlet worker remains running and the keep-alive lifecycle guard remains enabled.
 - Keep the Hub task portrait. Embedded worker Activity orientation requests are ignored so a game's per-profile orientation cannot rotate or relayout the whole single-task Hub.
 - Keep the original 32 isolated worker identities, lazy tab restoration, one Hub task, Game Vault and per-profile config/RMS roots.
 
@@ -24,7 +24,7 @@
 | Check | Expected | Status |
 |---|---|---|
 | Existing JVM test suite | All existing tests pass | CI |
-| SessionRenderPolicy tests | Foreground FPS, 10 FPS background cap, and state-change dispatch key | CI |
+| SessionRenderPolicy tests | Foreground FPS, 15 FPS background cap, and state-change dispatch key | CI |
 | TabController tests | Open/select/close/maximize/minimize and restore remain stable | CI |
 | Android lint | No blocking lint issues | CI |
 | Hub-owned source lint | Zero Hub-owned errors/warnings | CI |
@@ -42,7 +42,7 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 | Maximize game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
 | Switch between 12+ already-running tabs | Existing tabs switch without starting a duplicate worker or rebuilding all tab views | NOT RUN |
 | Switch A → B → C → A repeatedly | Other game sessions continue; no unexpected pause, relaunch, reconnect or loss of game state | NOT RUN |
-| Background session behavior | Inactive Canvas rendering is capped at 10 FPS; MIDlet thread is not explicitly paused by tab switching | NOT RUN |
+| Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused by tab switching | NOT RUN |
 | Explicit pause/resume | Only the selected profile receives the user's pause/resume command | NOT RUN |
 | Profile orientation settings | Worker Activity requests do not rotate the portrait Hub task or recreate other workers | NOT RUN |
 | Portrait/landscape-sensitive game | Record whether the game viewport remains correctly fitted inside the portrait Hub | NOT RUN |
@@ -55,7 +55,7 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 ## Limits and interpretation
 
 - The 32-worker pool is a configured architecture maximum, not a guarantee that any phone can run 32 games.
-- A 10 FPS background cap reduces drawing load but can slow game logic in games that couple their game loop directly to Canvas repaint calls. Confirm the target game's background farming behavior on-device.
+- A 15 FPS background cap reduces drawing load but can slow game logic in games that couple their game loop directly to Canvas repaint calls. Confirm the target game's background farming behavior on-device.
 - Android may still kill background processes under memory pressure, battery policy or thermal pressure.
 - Per-profile orientation is stored, but embedded workers no longer request a separate Activity orientation because all workers share one Hub task. Game viewport fitting must be checked against the actual JAR before release.
 - CI success proves unit tests, lint and APK assembly, not real 12+ session continuity or device performance.
