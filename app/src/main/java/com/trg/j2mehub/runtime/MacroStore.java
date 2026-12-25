@@ -1,5 +1,6 @@
 package com.trg.j2mehub.runtime;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -19,6 +20,7 @@ public final class MacroStore {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    @SuppressLint("ApplySharedPref")
     public static void startRecording(Context context, long profileId, String name) {
         requireProfile(profileId);
         String safeName = normalizeName(name);
@@ -54,6 +56,7 @@ public final class MacroStore {
         }
     }
 
+    @SuppressLint("ApplySharedPref")
     public static MacroSequence finishRecording(Context context, long profileId) {
         requireProfile(profileId);
         synchronized (LOCK) {
@@ -102,6 +105,7 @@ public final class MacroStore {
         return Collections.unmodifiableMap(result);
     }
 
+    @SuppressLint("ApplySharedPref")
     public static void importProfile(Context context, long profileId, Map<String, String> macros) {
         requireProfile(profileId);
         if (macros == null || macros.isEmpty()) return;
@@ -127,6 +131,7 @@ public final class MacroStore {
                 .remove(activeEventsKey(profileId)).apply();
     }
 
+    @SuppressLint("ApplySharedPref")
     public static void clearProfile(Context context, long profileId) {
         if (profileId <= 0L) return;
         String prefix = "macro_" + profileId + "_";

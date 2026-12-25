@@ -291,13 +291,13 @@ public final class MainActivity extends Activity {
         if (temporaryLowMemoryPressure) limit = Math.min(limit, 1);
         int active = sessionProcessManager.getReservedSessionCount();
         String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
-        performanceSummary.setText(mode.name() + " MODE  ·  " + active + "/" + limit
-                + " LIVE SESSIONS  ·  " + cap + " CAP");
+        performanceSummary.setText(getString(R.string.performance_summary,
+                mode.name(), active, limit, cap));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
-            storageSummary.setText("VAULT " + formatSize(vaultBytes)
-                    + "  ·  GAME DATA " + formatSize(sessionBytes));
+            storageSummary.setText(getString(R.string.storage_summary,
+                    formatSize(vaultBytes), formatSize(sessionBytes)));
         }
     }
 
@@ -1435,11 +1435,11 @@ public final class MainActivity extends Activity {
         opacity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         opacity.setText(String.valueOf(current.buttonOpacity));
         CheckBox sound = new CheckBox(this);
-        sound.setText("Sound enabled (saved preference)");
+        sound.setText(R.string.sound_enabled_saved_preference);
         sound.setTextColor(FG);
         sound.setChecked(current.soundEnabled);
         CheckBox keepAwake = new CheckBox(this);
-        keepAwake.setText("Keep screen awake for this game");
+        keepAwake.setText(R.string.keep_screen_awake_for_game);
         keepAwake.setTextColor(FG);
         keepAwake.setChecked(current.keepScreenOn);
         EditText orientation = input("Orientation: AUTO, PORTRAIT or LANDSCAPE");
