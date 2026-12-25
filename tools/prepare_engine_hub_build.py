@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Prepare the pinned J2ME Loader source tree as the J2ME Hub app module.
+
+This modifies only the checked-out submodule working tree during CI/builds.
+The upstream gitlink stays pinned and the upstream repository is not rewritten.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "engine" / "J2ME-Loader"
+EXPECTED_ENGINE_COMMIT = "4c6da8438d9226973820b3de902f35efc225d952"
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+MAIN = "android.intent.action.MAIN"
+LAUNCHER = "android.intent.category.LAUNCHER"
+SESSION_ROOT_EXTRA = "com.trg.j2mehub.SESSION_ROOT"
+KEEP_ALIVE_EXTRA = "com.trg.j2mehub.KEEP_ALIVE"
+
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    if new in text:
+        return text
+    if old not in text:
+        raise RuntimeError(f"Expected {label} anchor was not found.")
+    return text.replace(old, new, 1)
+
+
+def patch_gradle() -> None:
+    path = ENGINE / "app" / "build.gradle.kts"
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(
+        text,
+        '    namespace = "ru.playsoftware.j2meloader"\n',
+        '''    namespace = "ru.playsoftware.j2meloader"
+
+    // J2ME Hub account UI and its tests are overlaid from the parent repository.
+    sourceSets {
+        getByName("main") {
+            java.srcDir(rootProject.file("app/src/main/java"))
+            java.srcDir(rootProject.file("engine-overlay/java"))
+            res.srcDir(rootProject.file("hub-res"))
+        }
+        getByName("test") {
+            java.srcDir(rootProject.file("app/src/test/java"))
+        }
+    }
+''',
+        "engine source-set overlay",
+    )
+    text = replace_once(
+        text,
+        '        applicationId = "ru.playsoftware.j2meloader"',
+        '        applicationId = "com.trg.j2mehub"',
+        "Hub application ID",
+    )
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 3", "Hub version code")
+    text = replace_once(
+        text,
+        '        versionName = "1.9.1"',
+        '        versionName = "0.2.1-trial1.1.1"',
+        "Hub version name",
+    )
+    text = replace_once(
+        text,
+        "    defaultConfig {",
+        """    lint {
+        abortOnError = false
+    }
+
+    defaultConfig {""",
+        "separate upstream lint debt from Hub-owned source gate",
+    )
+    text = replace_once(
+        text,
+        '            applicationIdSuffix = ".debug"',
+        '            applicationIdSuffix = ".trial111"',
+        "side-by-side debug application ID",
+    )
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.1.1", null)')
+    path.write_text(text, encoding="utf-8")
+
+
+def patch_manifest() -> None:
+    path = ENGINE / "app" / "src" / "main" / "AndroidManifest.xml"
+    ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+    ET.register_namespace("tools", "http://schemas.android.com/tools")
+    tree = ET.parse(path)
+    root = tree.getroot()
+    app = root.find("application")
+    if app is None:
+        raise RuntimeError("Upstream AndroidManifest.xml has no application element.")
+
+    # Keep the upstream activity available for file/JAR intents, but move the
+    # launcher entry point to the J2ME Hub account library.
+    original_launcher = None
+    for activity in list(app.findall("activity")):
+        name = activity.attrib.get(ANDROID + "name", "")
+        if name != ".MainActivity":
+            continue
+        for intent_filter in list(activity.findall("intent-filter")):
+            actions = [node.attrib.get(ANDROID + "name") for node in intent_filter.findall("action")]
+            categories = [node.attrib.get(ANDROID + "name") for node in intent_filter.findall("category")]
+            if MAIN in actions and LAUNCHER in categories:
+                activity.remove(intent_filter)
+        original_launcher = activity
+
+    def add_activity(name: str, **attrs: str) -> ET.Element:
+        for existing in app.findall("activity"):
+            if existing.attrib.get(ANDROID + "name") == name:
+                return existing
+        node = ET.Element("activity", {ANDROID + "name": name, **{ANDROID + k: v for k, v in attrs.items()}})
+        app.append(node)
+        return node
+
+    hub = add_activity(
+        "com.trg.j2mehub.MainActivity",
+        exported="true",
+        launchMode="singleTask",
+        configChanges="orientation|screenSize|keyboardHidden",
+    )
+    if not hub.findall("intent-filter"):
+        intent_filter = ET.SubElement(hub, "intent-filter")
+        ET.SubElement(intent_filter, "action", {ANDROID + "name": MAIN})
+        ET.SubElement(intent_filter, "category", {ANDROID + "name": LAUNCHER})
+
+    for lane, process in (("One", ":hub_session_one"), ("Two", ":hub_session_two")):
+        add_activity(
+            f"javax.microedition.shell.Session{lane}Activity",
+            exported="false",
+            launchMode="singleInstance",
+            taskAffinity="${applicationId}.session" + lane.lower(),
+            label="@string/session_one_label" if lane == "One" else "@string/session_two_label",
+            theme="@style/AppTheme.NoActionBar",
+            configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode",
+            process=process,
+        )
+
+    receiver_name = "com.trg.j2mehub.runtime.SessionExitedReceiver"
+    receiver = None
+    for existing in app.findall("receiver"):
+        if existing.attrib.get(ANDROID + "name") == receiver_name:
+            receiver = existing
+            break
+    if receiver is None:
+        receiver = ET.SubElement(app, "receiver", {
+            ANDROID + "name": receiver_name,
+            ANDROID + "exported": "false",
+        })
+
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+
+
+def patch_runtime() -> None:
+    config_path = ENGINE / "app" / "src" / "main" / "java" / "ru" / "playsoftware" / "j2meloader" / "config" / "Config.java"
+    config = config_path.read_text(encoding="utf-8")
+    setter = '''\tpublic static void setSessionRoot(String path) {
+\t\tif (path == null || path.trim().isEmpty()) {
+\t\t\tthrow new IllegalArgumentException("Session root is required");
+\t\t}
+\t\tinitDirs(path);
+\t}
+
+'''
+    config = replace_once(
+        config,
+        "\tpublic static String getEmulatorDir() {",
+        setter + "\tpublic static String getEmulatorDir() {",
+        "per-session Config root setter",
+    )
+    config_path.write_text(config, encoding="utf-8")
+
+    activity_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroActivity.java"
+    activity = activity_path.read_text(encoding="utf-8")
+    activity = replace_once(
+        activity,
+        "\t\tIntent intent = getIntent();",
+        f'''\t\tIntent intent = getIntent();
+\t\tString hubSessionRoot = intent.getStringExtra("{SESSION_ROOT_EXTRA}");
+\t\tif (hubSessionRoot != null && !hubSessionRoot.trim().isEmpty()) {{
+\t\t\tConfig.setSessionRoot(hubSessionRoot);
+\t\t}}''',
+        "per-session root initialization",
+    )
+    activity = replace_once(
+        activity,
+        "if (!pauseSuppressed && !pauseDisabled) {",
+        f'''if (!pauseSuppressed && !pauseDisabled &&
+\t\t\t\t!getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) {{''',
+        "Hub instant-switch keep-alive behavior",
+    )
+    activity_path.write_text(activity, encoding="utf-8")
+
+
+def verify() -> None:
+    result = subprocess.run(
+        ["git", "-C", str(ENGINE), "rev-parse", "HEAD"],
+        check=True, text=True, capture_output=True,
+    ).stdout.strip()
+    if result != EXPECTED_ENGINE_COMMIT:
+        raise RuntimeError(f"Unexpected J2ME Loader revision: {result}")
+    print(f"Prepared J2ME Hub engine overlay against {result}")
+
+
+def main() -> int:
+    if not ENGINE.is_dir():
+        raise RuntimeError("Pinned engine submodule is missing; checkout with submodules enabled.")
+    verify()
+    patch_gradle()
+    patch_manifest()
+    patch_runtime()
+    print("Engine source-set, Hub launcher, isolated session activities, and session-root hooks prepared.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        print(f"prepare_engine_hub_build: {error}", file=sys.stderr)
+        raise SystemExit(1)

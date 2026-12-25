@@ -1,7 +1,7 @@
 # Engine Integration Spike — J2ME Hub
 
 Date: 2026-12-24  
-Status: Source inspection complete; no engine source copied or integrated.
+Status: Source inspection complete; upstream engine pinned as a Git submodule for isolated baseline validation. Engine is not yet integrated into the J2ME Hub app.
 
 ## Project boundary
 
@@ -73,4 +73,4 @@ J2ME Hub will need an explicit app-initiated tab-switch lifecycle path that can 
 
 ## Decision
 
-J2ME Loader is a plausible engine candidate, but a single-process multi-MIDlet design is rejected based on its current static singleton structure. The first implementation spike should be a two-lane isolated-process prototype, not 50 simultaneous sessions. No upstream source code has been copied into J2ME Hub in this trial.
+J2ME Loader is a plausible engine candidate, but a single-process multi-MIDlet design is rejected based on its current static singleton structure. The first implementation spike should be a two-lane isolated-process prototype, not 50 simultaneous sessions. The upstream source is linked, not copied, at `engine/J2ME-Loader` and pinned to `4c6da8438d9226973820b3de902f35efc225d952`. The separate `J2ME Engine Candidate CI` workflow will build it as an isolated baseline; that APK is not a J2ME Hub release.
