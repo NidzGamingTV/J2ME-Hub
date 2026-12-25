@@ -518,7 +518,7 @@ public final class MainActivity extends Activity {
                 Color.rgb(255, 214, 216));
         emergency.setOnClickListener(v -> confirmEmergencyStop());
         addTop(card, emergency, 6);
-        Button cleanup = button("Clean unused Vault files", PANEL_ALT, FG);
+        Button cleanup = button("Clean temporary Vault files", PANEL_ALT, FG);
         cleanup.setOnClickListener(v -> showVaultCleanupDialog());
         addTop(card, cleanup, 6);
         Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
@@ -590,8 +590,8 @@ public final class MainActivity extends Activity {
     private void showVaultCleanupDialog() {
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         new AlertDialog.Builder(this)
-                .setTitle("Clean unused Vault files?")
-                .setMessage("This removes only JAR copies that no saved profile references and import .part files older than 24 hours. Session saves and RMS data are never removed. Current Vault size: "
+                .setTitle("Clean temporary Vault files?")
+                .setMessage("This only removes incomplete or temporary import files older than 24 hours. Valid source JARs and converted games in Game Vault are preserved, even when no profile uses them. Session saves and RMS data are never removed. Current Vault size: "
                         + formatSize(vaultBytes))
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Clean", (dialog, which) -> importExecutor.execute(() -> {
@@ -712,7 +712,7 @@ public final class MainActivity extends Activity {
         LinearLayout card = panel();
         card.addView(text("No accounts yet", 17, FG, true));
         TextView hint = text(
-                "Create a profile for each game account, then attach its JAR file. Your profile list is stored locally on this device.",
+                "Import and convert each JAR in Game Vault, then choose the ready game when creating an account profile.",
                 13, MUTED, false);
         hint.setLineSpacing(dp(4), 1f);
         addTop(card, hint, 7);
@@ -851,7 +851,7 @@ public final class MainActivity extends Activity {
         }
         if (!profile.hasPrivateJarCopy()) {
             sessionRecoveryStore.markStopped(profile.id);
-            Toast.makeText(this, "Attach a JAR to this profile before launching the game.",
+            Toast.makeText(this, "Select a converted game from Game Vault before launching this profile.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -928,7 +928,6 @@ public final class MainActivity extends Activity {
         }
         final long sessionGeneration = sessionProcessManager.getGeneration(lane, profile.id);
 
-        File jarFile = new File(profile.jarFilePath);
         final File sessionRoot;
         try {
             sessionRoot = SessionStorageLayout.ensureProfileRoot(getFilesDir(), profile.id);
@@ -945,10 +944,16 @@ public final class MainActivity extends Activity {
 
         importExecutor.execute(() -> {
             try {
-                HubEngineInstaller.InstalledGame game = HubEngineInstaller.installJar(
-                        (Application) getApplication(), sessionRoot, jarFile);
+                GameVault vault = new GameVault(getApplicationContext());
+                GameAsset legacyAsset = new GameAsset(profile.jarAssetSha256,
+                        profile.jarFilePath, profile.jarFileName, profile.jarSizeBytes);
+                VaultGame vaultGame = prepareVaultGame(vault, legacyAsset, profile.gameTitle);
+                HubEngineInstaller.InstalledGame game = HubEngineInstaller.installVaultGame(
+                        (Application) getApplication(), sessionRoot,
+                        vault.getPreparedGameRoot(vaultGame.asset.sha256), vaultGame);
 
                 mainHandler.post(() -> {
+                    refreshGameVaultCard();
                     try {
                         if (isFinishing() || isDestroyed()
                                 || !tabController.isOpen(profile.id)
