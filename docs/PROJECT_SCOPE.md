@@ -5,7 +5,7 @@ J2ME Hub is a new, standalone Android application. It is not a renamed build, fo
 ## Confirmed decisions
 
 - Save and manage 50+ account profiles.
-- Hybrid multi-session architecture, with actual live capacity set by measured device and engine limits.
+- Hybrid multi-session architecture with six fixed isolated worker lanes in the current trial. The Hub does not automatically reduce the number of available lanes based on RAM, battery-saver, or thermal readings; the Android system and actual device stability remain limiting factors.
 - Instant tab switching for sessions that can safely remain alive.
 - Basic reconnect, resume, and auto-login only where reliable engine/game hooks exist.
 - Modern minimalist interface.
