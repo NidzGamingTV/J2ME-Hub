@@ -1,6 +1,7 @@
 package com.trg.j2mehub;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -42,6 +43,11 @@ import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import com.trg.j2mehub.runtime.SessionRecoveryStore;
 import com.trg.j2mehub.runtime.SessionStorageLayout;
+import com.trg.j2mehub.runtime.DevicePerformanceMonitor;
+import com.trg.j2mehub.runtime.DevicePerformanceProfile;
+import com.trg.j2mehub.runtime.PerformanceMode;
+import com.trg.j2mehub.runtime.PerformancePolicy;
+import com.trg.j2mehub.runtime.PerformanceSettingsStore;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
 
@@ -75,6 +81,9 @@ public final class MainActivity extends Activity {
     private long jarTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
+    private PerformanceSettingsStore performanceSettingsStore;
+    private DevicePerformanceMonitor performanceMonitor;
+    private TextView performanceSummary;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -99,6 +108,8 @@ public final class MainActivity extends Activity {
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
         sessionRecoveryStore = new SessionRecoveryStore(this);
+        performanceSettingsStore = new PerformanceSettingsStore(this);
+        performanceMonitor = new DevicePerformanceMonitor(this);
         restoreTabState();
         renderScreen();
     }
@@ -108,6 +119,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
+        refreshPerformanceCard();
         recoverOpenSessions();
     }
 
@@ -156,6 +168,7 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame.setMinimumHeight(dp(340));
         addTop(root, sessionSurfaceFrame, 10);
         addTop(root, buildEngineCard(), 18);
+        addTop(root, buildPerformanceCard(), 9);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
         profileCardsContainer = new LinearLayout(this);
@@ -173,6 +186,60 @@ public final class MainActivity extends Activity {
         for (GameTab tab : tabController.getTabs()) {
             getOrCreateSessionSurface(tab.getProfileId());
         }
+    }
+
+    private View buildPerformanceCard() {
+        LinearLayout card = panel();
+        card.addView(text("ADAPTIVE PERFORMANCE", 11, GOLD, true));
+        performanceSummary = text("", 13, FG, true);
+        addTop(card, performanceSummary, 6);
+        TextView detail = text(
+                "Hub adjusts the live-session limit using device RAM and memory headroom. The six worker slots are a software maximum, not a device guarantee.",
+                11, MUTED, false);
+        detail.setLineSpacing(dp(3), 1f);
+        addTop(card, detail, 4);
+        Button settings = button("Performance settings", PANEL_ALT, FG);
+        settings.setOnClickListener(v -> showPerformanceSettingsDialog());
+        addTop(card, settings, 8);
+        refreshPerformanceCard();
+        return card;
+    }
+
+    private void refreshPerformanceCard() {
+        if (performanceSummary == null || performanceMonitor == null
+                || performanceSettingsStore == null || sessionProcessManager == null) return;
+        DevicePerformanceProfile device = performanceMonitor.snapshot();
+        PerformanceMode mode = performanceSettingsStore.getMode();
+        int manual = performanceSettingsStore.getManualSessionLimit();
+        int limit = PerformancePolicy.allowedSessionLimit(device, mode, manual);
+        int active = sessionProcessManager.getReservedSessionCount();
+        String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
+        performanceSummary.setText(mode.name() + " MODE  ·  " + active + "/" + limit
+                + " LIVE SESSIONS  ·  " + cap + " CAP");
+    }
+
+    private void showPerformanceSettingsDialog() {
+        PerformanceMode current = performanceSettingsStore.getMode();
+        String[] modes = new String[]{"Lite — lowest memory use",
+                "Balanced — adaptive recommended limit",
+                "Performance — use the measured device budget"};
+        int selected = current == PerformanceMode.LITE ? 0
+                : current == PerformanceMode.PERFORMANCE ? 2 : 1;
+        new AlertDialog.Builder(this)
+                .setTitle("Performance preset")
+                .setSingleChoiceItems(modes, selected, (dialog, which) -> {
+                    PerformanceMode mode = which == 0 ? PerformanceMode.LITE
+                            : which == 2 ? PerformanceMode.PERFORMANCE : PerformanceMode.BALANCED;
+                    performanceSettingsStore.setMode(mode);
+                    refreshPerformanceCard();
+                    dialog.dismiss();
+                })
+                .setNeutralButton("Auto session cap", (dialog, which) -> {
+                    performanceSettingsStore.setManualSessionLimit(0);
+                    refreshPerformanceCard();
+                })
+                .setPositiveButton("Done", null)
+                .show();
     }
 
     private View buildEngineCard() {
@@ -242,6 +309,9 @@ public final class MainActivity extends Activity {
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
         }
+        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+            addTop(card, text("GROUP: " + profile.groupName, 10, GOLD, true), 3);
+        }
         String jarStatus = profile.hasPrivateJarCopy()
                 ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
@@ -301,6 +371,17 @@ public final class MainActivity extends Activity {
             return;
         }
         SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
+        DevicePerformanceProfile deviceProfile = performanceMonitor.snapshot();
+        int allowedSessions = PerformancePolicy.allowedSessionLimit(deviceProfile,
+                performanceSettingsStore.getMode(), performanceSettingsStore.getManualSessionLimit());
+        if (assignedLane == null
+                && sessionProcessManager.getReservedSessionCount() >= allowedSessions) {
+            refreshPerformanceCard();
+            Toast.makeText(this, "Adaptive limit reached (" + allowedSessions
+                    + "). Switch to Lite mode, close another session, or wait for more memory.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         boolean assignedProcessAlive = assignedLane != null
                 && sessionProcessManager.isProcessAlive(assignedLane);
         if (SessionLeaseToken.shouldWaitForClosingWorker(
