@@ -126,6 +126,8 @@ public final class MainActivity extends Activity {
     private final Set<Long> readySessionSurfaces = new HashSet<>();
     private final Set<Long> attachedSessionSurfaces = new HashSet<>();
     private final Map<Long, String> appliedSessionSettings = new HashMap<>();
+    private final Map<Long, AccountProfile> profileCache = new HashMap<>();
+    private boolean profileCacheInitialized;
     private long effectiveForegroundProfileId;
     private AccountTabStrip tabStrip;
     private SurfaceView sessionSurface;
@@ -1577,6 +1579,9 @@ public final class MainActivity extends Activity {
     private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
+        profileCache.clear();
+        for (AccountProfile profile : allProfiles) profileCache.put(profile.id, profile);
+        profileCacheInitialized = true;
         java.util.HashSet<Long> existingIds = new java.util.HashSet<>();
         for (AccountProfile profile : allProfiles) existingIds.add(profile.id);
         selectedProfileIds.retainAll(existingIds);
@@ -1625,10 +1630,19 @@ public final class MainActivity extends Activity {
 
     private AccountProfile findProfile(long profileId) {
         if (accountStore == null || profileId <= 0L) return null;
-        for (AccountProfile profile : accountStore.getAll()) {
-            if (profile.id == profileId) return profile;
+        if (!profileCacheInitialized) {
+            profileCache.clear();
+            for (AccountProfile profile : accountStore.getAll()) {
+                profileCache.put(profile.id, profile);
+            }
+            profileCacheInitialized = true;
         }
-        return null;
+        return profileCache.get(profileId);
+    }
+
+    private void invalidateProfileCache() {
+        profileCache.clear();
+        profileCacheInitialized = false;
     }
 
     private void openProfileTab(AccountProfile profile) {
@@ -2305,6 +2319,7 @@ public final class MainActivity extends Activity {
                                 orientation.getText().toString(),
                                 keymap.getText().toString());
                         accountStore.setSettingsJson(profile.id, updated.encode());
+                        invalidateProfileCache();
                         applyProfileSettings(profile.id, updated);
                         Toast.makeText(this, "Game settings saved for " + profile.displayName,
                                 Toast.LENGTH_SHORT).show();
@@ -2545,6 +2560,7 @@ public final class MainActivity extends Activity {
         sessionControlStore.clear(profile.id);
         sessionRecoveryStore.markStopped(profile.id);
         accountStore.delete(profile.id);
+        profileCache.remove(profile.id);
         selectedProfileIds.remove(profile.id);
     }
 
