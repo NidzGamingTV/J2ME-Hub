@@ -33,7 +33,7 @@ public final class SessionHealthStore {
     public void markCrash(long profileId) {
         if (profileId <= 0L) return;
         String countKey = key(profileId, "crashes");
-        preferences.edit().putInt(countKey, preferences.getInt(countKey, 0) + 1)
+        preferences.edit().putInt(countKey, SessionHealthCounters.increment(preferences.getInt(countKey, 0)))
                 .putLong(key(profileId, "last_crash"), System.currentTimeMillis()).apply();
     }
 
@@ -45,8 +45,8 @@ public final class SessionHealthStore {
     }
 
     public boolean needsRecoveryAcknowledgement(long profileId) {
-        return profileId > 0L
-                && getRecoveryCount(profileId) < getCrashCount(profileId);
+        return profileId > 0L && SessionHealthCounters.needsRecovery(
+                getCrashCount(profileId), getRecoveryCount(profileId));
     }
 
     public int getCrashCount(long profileId) {
