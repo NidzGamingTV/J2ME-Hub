@@ -3,7 +3,6 @@
     <string name="default_game_title">Java ME Game</string>
     <string name="session_one_label">J2ME Hub — Session 1</string>
     <string name="session_two_label">J2ME Hub — Session 2</string>
-    <string name="performance_summary">%1$s MODE · %2$d/%3$d LIVE SESSIONS · %4$s CAP</string>
     <string name="storage_summary">VAULT %1$s · GAME DATA %2$s</string>
     <string name="sound_enabled_saved_preference">Sound enabled (saved preference)</string>
     <string name="keep_screen_awake_for_game">Keep screen awake for this game</string>
