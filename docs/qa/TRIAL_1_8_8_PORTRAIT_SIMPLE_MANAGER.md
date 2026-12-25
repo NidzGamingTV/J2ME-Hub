@@ -46,7 +46,7 @@ Install Trial 1.8.8 side-by-side with Trial 1.8.7 and keep earlier known-good tr
 | Delete selected accounts | Only selected profiles are removed; Game Vault source/conversion files used by remaining profiles are preserved | NOT RUN |
 | Per-account Open/Launch | Only the selected profile is opened/maximized | NOT RUN |
 | Per-account Close | Only that profile tab/worker is closed | NOT RUN |
-| More actions | Game settings, backup, macros, reminder, change game and remove profile remain available | NOT RUN |
+| Account title or long-press | Game settings, backup, macros, reminder, change game and remove profile remain available | NOT RUN |
 | Minimize a live game | Returns to account list; worker remains alive where Android permits | NOT RUN |
 | Maximize a different tab | Shows only the selected game's surface and keeps tab switching functional | NOT RUN |
 | Cold restart with 12+ saved-open tabs | Account manager appears promptly; game surfaces are restored only on demand | NOT RUN |
