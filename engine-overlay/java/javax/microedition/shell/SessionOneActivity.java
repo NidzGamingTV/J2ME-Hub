@@ -6,18 +6,21 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
+import android.view.KeyEvent;
 
 import androidx.core.content.ContextCompat;
 
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import com.trg.j2mehub.runtime.SessionLeaseToken;
 import com.trg.j2mehub.runtime.SessionSurfaceProtocol;
+import com.trg.j2mehub.runtime.SessionMacroRuntime;
 
 /** Isolated J2ME worker hosted as a transparent Activity inside the Hub task. */
 public final class SessionOneActivity extends MicroActivity {
     private long hubProfileId;
     private long hubSessionGeneration;
     private boolean closeReceiverRegistered;
+    private SessionMacroRuntime macroRuntime;
 
     private final BroadcastReceiver closeReceiver = new BroadcastReceiver() {
         @Override
@@ -65,6 +68,8 @@ public final class SessionOneActivity extends MicroActivity {
         closeReceiverRegistered = true;
         super.onCreate(state);
         applyCurrentProfileSettings();
+        macroRuntime = new SessionMacroRuntime(this, hubProfileId, hubSessionGeneration);
+        macroRuntime.register();
     }
 
     @Override
@@ -74,10 +79,22 @@ public final class SessionOneActivity extends MicroActivity {
         hubSessionGeneration = intent.getLongExtra(
                 SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
         applyCurrentProfileSettings();
+        if (macroRuntime != null) macroRuntime.updateIdentity(hubProfileId, hubSessionGeneration);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        boolean handled = super.dispatchKeyEvent(event);
+        if (macroRuntime != null) macroRuntime.observe(event);
+        return handled;
     }
 
     @Override
     protected void onDestroy() {
+        if (macroRuntime != null) {
+            macroRuntime.close();
+            macroRuntime = null;
+        }
         if (closeReceiverRegistered) {
             unregisterReceiver(closeReceiver);
             closeReceiverRegistered = false;
