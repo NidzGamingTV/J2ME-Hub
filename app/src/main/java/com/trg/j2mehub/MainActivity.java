@@ -844,15 +844,16 @@ public final class MainActivity extends Activity {
                 addTop(profileCardsContainer, buildEmptyState(), 0);
             }
         } else {
-            int shown = Math.min(visibleProfileCount, profiles.size());
+            final int filteredProfileCount = profiles.size();
+            int shown = Math.min(visibleProfileCount, filteredProfileCount);
             for (int i = 0; i < shown; i++) {
                 addTop(profileCardsContainer, buildProfileCard(profiles.get(i)), 10);
             }
-            if (shown < profiles.size()) {
-                Button more = button("Load 20 more profiles (" + (profiles.size() - shown)
+            if (shown < filteredProfileCount) {
+                Button more = button("Load 20 more profiles (" + (filteredProfileCount - shown)
                         + " remaining)", PANEL_ALT, FG);
                 more.setOnClickListener(v -> {
-                    visibleProfileCount = Math.min(profiles.size(), visibleProfileCount + 20);
+                    visibleProfileCount = Math.min(filteredProfileCount, visibleProfileCount + 20);
                     refreshProfileCards();
                 });
                 addTop(profileCardsContainer, more, 12);
