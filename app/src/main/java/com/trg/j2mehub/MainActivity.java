@@ -1078,7 +1078,7 @@ public final class MainActivity extends Activity {
         if (profileCountView != null) profileCountView.setText(String.valueOf(accountCount));
         if (openTabsCountView != null) openTabsCountView.setText(String.valueOf(tabController.size()));
         if (allocatedWorkersCountView != null) {
-            allocatedWorkersCountView.setText(String.valueOf(sessionSurfaces.size()));
+            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
         }
     }
 
@@ -1576,7 +1576,7 @@ public final class MainActivity extends Activity {
         // This is a local count of tabs that have had a surface allocated.
         // Avoid walking Android's full process list on every tab switch.
         if (allocatedWorkersCountView != null) {
-            allocatedWorkersCountView.setText(String.valueOf(sessionSurfaces.size()));
+            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
         }
     }
 
