@@ -13,6 +13,8 @@ import android.view.KeyEvent;
 import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Records physical key input and replays bounded key timelines within one isolated worker. */
 public final class SessionMacroRuntime {
@@ -24,6 +26,7 @@ public final class SessionMacroRuntime {
     private boolean recording;
     private boolean registered;
     private final ArrayList<Runnable> playbackTasks = new ArrayList<>();
+    private final Map<Integer, Integer> keyMap = new HashMap<>();
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -69,6 +72,34 @@ public final class SessionMacroRuntime {
         generation = workerGeneration;
         recording = false;
         stopPlayback();
+    }
+
+    public void setKeyMap(String encoded) {
+        keyMap.clear();
+        if (encoded == null || encoded.trim().isEmpty()) return;
+        String[] entries = encoded.split(",");
+        for (String entry : entries) {
+            String[] pair = entry.split("=", -1);
+            if (pair.length != 2) continue;
+            try {
+                int source = Integer.parseInt(pair[0]);
+                int target = Integer.parseInt(pair[1]);
+                if (source > 0 && source <= 1024 && target > 0 && target <= 1024) {
+                    keyMap.put(source, target);
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore invalid per-profile keymap entries.
+            }
+        }
+    }
+
+    public KeyEvent remap(KeyEvent event) {
+        if (event == null) return null;
+        Integer target = keyMap.get(event.getKeyCode());
+        if (target == null || target == event.getKeyCode()) return event;
+        return new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(),
+                target, event.getRepeatCount(), event.getMetaState(), event.getDeviceId(),
+                event.getScanCode(), event.getFlags(), event.getSource());
     }
 
     public void observe(KeyEvent event) {
