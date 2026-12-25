@@ -44,7 +44,7 @@ public final class SessionHealthStore {
     public void markRecovered(long profileId) {
         if (profileId <= 0L) return;
         String countKey = key(profileId, "recoveries");
-        preferences.edit().putInt(countKey, preferences.getInt(countKey, 0) + 1)
+        preferences.edit().putInt(countKey, SessionHealthCounters.increment(preferences.getInt(countKey, 0)))
                 .putLong(key(profileId, "last_recovery"), System.currentTimeMillis()).apply();
     }
 
@@ -61,20 +61,18 @@ public final class SessionHealthStore {
         return profileId > 0L ? preferences.getInt(key(profileId, "recoveries"), 0) : 0;
     }
 
-    public long getLastStart(long profileId) {
-        return profileId > 0L ? preferences.getLong(key(profileId, "last_start"), 0L) : 0L;
-    }
-
     public boolean wasEverStarted(long profileId) {
         return profileId > 0L && preferences.getBoolean(key(profileId, "ever_started"), false);
     }
 
     public void clear(long profileId) {
         if (profileId <= 0L) return;
+        SharedPreferences.Editor editor = preferences.edit();
         for (String suffix : new String[]{"last_start", "last_ready", "last_clean_exit",
                 "crashes", "last_crash", "recoveries", "last_recovery", "ever_started"}) {
-            preferences.edit().remove(key(profileId, suffix)).apply();
+            editor.remove(key(profileId, suffix));
         }
+        editor.apply();
     }
 
     private static String key(long profileId, String suffix) {
