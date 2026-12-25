@@ -600,6 +600,7 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, profileSettings.keepScreenOn);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, profileSettings.buttonOpacity);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, profileSettings.orientation);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, profileSettings.keymap);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
                         Bundle surfaceData = new Bundle();
@@ -918,7 +919,8 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                         foreground && settings.keepScreenOn)
                 .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
-                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation);
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
         sendBroadcast(update);
     }
 
@@ -1260,12 +1262,15 @@ public final class MainActivity extends Activity {
         keepAwake.setChecked(current.keepScreenOn);
         EditText orientation = input("Orientation: AUTO, PORTRAIT or LANDSCAPE");
         orientation.setText(current.orientation);
+        EditText keymap = input("Key remap: AndroidCode=ReplacementCode, e.g. 29=62,22=66");
+        keymap.setText(current.keymap);
         form.addView(fps);
         addTop(form, scale, 8);
         addTop(form, opacity, 8);
         addTop(form, sound, 4);
         addTop(form, keepAwake, 2);
         addTop(form, orientation, 8);
+        addTop(form, keymap, 8);
         new AlertDialog.Builder(this)
                 .setTitle("Game-specific settings")
                 .setView(form)
@@ -1277,7 +1282,8 @@ public final class MainActivity extends Activity {
                                 Float.parseFloat(scale.getText().toString().trim()),
                                 sound.isChecked(), keepAwake.isChecked(),
                                 Integer.parseInt(opacity.getText().toString().trim()),
-                                orientation.getText().toString());
+                                orientation.getText().toString(),
+                                keymap.getText().toString());
                         accountStore.setSettingsJson(profile.id, updated.encode());
                         applyProfileSettings(profile.id, updated);
                         Toast.makeText(this, "Game settings saved for " + profile.displayName,
@@ -1320,7 +1326,8 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, settings.keepScreenOn)
                 .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
-                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation);
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
         sendBroadcast(update);
     }
 
