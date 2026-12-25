@@ -64,8 +64,7 @@ public final class SessionProcessManager {
     }
 
     public synchronized SessionLanePool.Lane findLane(long profileId) {
-        // Reconciliation is performed on resume and before allocation/counting.
-        // Avoid a full ActivityManager process scan for every profile card lookup.
+        reconcile();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
             if (getProfile(lane) == profileId) return lane;
         }
