@@ -40,9 +40,9 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 | Fresh launch with 12+ previously open tabs | Account manager appears without rebuilding all game surfaces | NOT RUN |
 | Portrait layout at 320–360 dp width | Toolbar, counters and account actions remain within screen width; no clipped/overlapping controls | NOT RUN |
 | Open/maximize a game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
-| Minimize back to account manager | Tab strip is hidden; account manager shows only the account list and top actions; background SurfaceViews remain mounted and alpha-hidden | NOT RUN |
-| Reopen a background account row | Returns to its existing game tab/worker without creating a duplicate process or SurfaceControl reattach | NOT RUN |
-| Switch between 12+ already-running tabs | Existing tabs switch without starting a duplicate worker or rebuilding all tab views; SurfaceView surfaces stay mounted and do not repeatedly send SURFACE_READY | NOT RUN |
+| Minimize back to account manager | Tab strip and active display surface are hidden/detached; the background worker remains alive and the account manager shows only account rows/actions | NOT RUN |
+| Reopen a background account row | Reattaches the existing worker to the selected display surface without creating a duplicate worker; record the visible reattach delay | NOT RUN |
+| Switch between 12+ already-running tabs | Existing tabs switch without starting duplicate workers or rebuilding tab views; the selected worker reattaches its display surface while inactive worker processes remain alive | NOT RUN |
 | Switch A → B → C → A repeatedly | Other game sessions continue; no unexpected pause, relaunch, reconnect or loss of game state | NOT RUN |
 | Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused by tab switching | NOT RUN |
 | Explicit pause/resume | Only the selected profile receives the user's pause/resume command | NOT RUN |
@@ -57,7 +57,7 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 ## Limits and interpretation
 
 - The 32-worker pool is a configured architecture maximum, not a guarantee that any phone can run 32 games.
-- A 15 FPS background cap reduces drawing load but can slow game logic in games that couple their game loop directly to Canvas repaint calls. Confirm the target game's background farming behavior on-device.
+- A 15 FPS background cap reduces drawing load but can slow game logic in games that couple their game loop directly to Canvas repaint calls. Confirm the target game's background farming behavior on-device. Inactive SurfaceViews are not kept full-size to conserve graphics memory; worker liveness is independent of whether a display surface is attached.
 - Android may still kill background processes under memory pressure, battery policy or thermal pressure.
 - Per-profile orientation is stored, but embedded workers no longer request a separate Activity orientation because all workers share one Hub task. Game viewport fitting must be checked against the actual JAR before release.
 - CI success proves unit tests, lint and APK assembly, not real 12+ session continuity or device performance.
