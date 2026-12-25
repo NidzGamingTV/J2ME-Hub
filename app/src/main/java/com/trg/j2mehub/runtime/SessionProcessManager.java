@@ -20,7 +20,7 @@ public final class SessionProcessManager {
     public static final String ACTION_SESSION_EXITED = "com.trg.j2mehub.SESSION_EXITED";
 
     private static final String PREFS = "session_process_registry_v1";
-    private static final long PENDING_START_GRACE_MS = 20_000L;
+    private static final long PENDING_START_GRACE_MS = 120_000L;
 
     private final Context appContext;
     private final SharedPreferences preferences;
@@ -106,7 +106,9 @@ public final class SessionProcessManager {
             if (profileId == 0L || isProcessAlive(lane)) continue;
 
             long assignedAt = preferences.getLong(timeKey(lane), 0L);
-            if (assignedAt == 0L || now - assignedAt > PENDING_START_GRACE_MS) {
+            long lastStart = healthStore.getLastStart(profileId);
+            long pendingSince = Math.max(assignedAt, lastStart);
+            if (pendingSince == 0L || now - pendingSince > PENDING_START_GRACE_MS) {
                 if (recoveryStore.shouldRecover(profileId) && healthStore.wasEverStarted(profileId)) {
                     healthStore.markCrash(profileId);
                 }
