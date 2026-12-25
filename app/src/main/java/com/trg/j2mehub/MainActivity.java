@@ -7,7 +7,6 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
-import android.content.ComponentCallbacks2;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -48,11 +47,6 @@ import com.trg.j2mehub.ui.tabs.GameTabController;
 import com.trg.j2mehub.runtime.SessionProcessManager;
 import com.trg.j2mehub.runtime.SessionRecoveryStore;
 import com.trg.j2mehub.runtime.SessionStorageLayout;
-import com.trg.j2mehub.runtime.DevicePerformanceMonitor;
-import com.trg.j2mehub.runtime.DevicePerformanceProfile;
-import com.trg.j2mehub.runtime.PerformanceMode;
-import com.trg.j2mehub.runtime.PerformancePolicy;
-import com.trg.j2mehub.runtime.PerformanceSettingsStore;
 import ru.playsoftware.j2meloader.R;
 import ru.woesss.j2me.installer.HubEngineInstaller;
 
@@ -92,15 +86,12 @@ public final class MainActivity extends Activity {
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
     private com.trg.j2mehub.runtime.SessionHealthStore sessionHealthStore;
-    private PerformanceSettingsStore performanceSettingsStore;
     private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
-    private DevicePerformanceMonitor performanceMonitor;
-    private TextView performanceSummary;
+    private TextView capacitySummary;
     private TextView storageSummary;
     private String activeGroupFilter = "";
     private int visibleProfileCount = 20;
     private boolean bulkStoppingSessions;
-    private boolean temporaryLowMemoryPressure;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -126,8 +117,6 @@ public final class MainActivity extends Activity {
         sessionProcessManager = new SessionProcessManager(this);
         sessionRecoveryStore = new SessionRecoveryStore(this);
         sessionHealthStore = new com.trg.j2mehub.runtime.SessionHealthStore(this);
-        performanceSettingsStore = new PerformanceSettingsStore(this);
-        performanceMonitor = new DevicePerformanceMonitor(this);
         sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
         renderScreen();
@@ -139,39 +128,10 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
-        DevicePerformanceProfile device = performanceMonitor.snapshot();
-        temporaryLowMemoryPressure = device.getAvailableRamMb() < 640L
-                || device.thermalStatus >= 3;
-        if (temporaryLowMemoryPressure) dispatchAdaptiveThrottle();
-        else applyActiveSurface();
-        refreshPerformanceCard();
+        refreshSessionCapacityCard();
         recoverOpenSessions();
     }
 
-    @Override
-    public void onTrimMemory(int level) {
-        super.onTrimMemory(level);
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            temporaryLowMemoryPressure = true;
-        } else if (level <= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
-            DevicePerformanceProfile device = performanceMonitor.snapshot();
-            temporaryLowMemoryPressure = device.getAvailableRamMb() < 640L
-                    || device.thermalStatus >= 3;
-        }
-        if (temporaryLowMemoryPressure) {
-            dispatchAdaptiveThrottle();
-        } else {
-            applyActiveSurface();
-        }
-        refreshPerformanceCard();
-    }
-
-    private void dispatchAdaptiveThrottle() {
-        for (Long profileId : new java.util.ArrayList<>(sessionSurfaces.keySet())) {
-            dispatchEffectiveProfileSettings(profileId,
-                    profileId == tabController.getActiveProfileId());
-        }
-    }
 
     @Override
     protected void onDestroy() {
@@ -195,7 +155,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("SINGLE HUB  ·  COMPLETE FEATURE SUITE  ·  TRIAL 1.8.0", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  SIX FIXED WORKER SLOTS  ·  TRIAL 1.8.2", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
@@ -218,7 +178,7 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame.setMinimumHeight(dp(340));
         addTop(root, sessionSurfaceFrame, 10);
         addTop(root, buildEngineCard(), 18);
-        addTop(root, buildPerformanceCard(), 9);
+        addTop(root, buildSessionManagerCard(), 9);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
         profileCardsContainer = new LinearLayout(this);
@@ -227,7 +187,7 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Six live worker lanes are available in this trial; practical capacity depends on device memory and performance.",
+                "Saved profiles are unlimited. Adaptive session limits are disabled. All six isolated worker slots are available; Android may still stop sessions if device resources are exhausted.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
@@ -238,15 +198,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private View buildPerformanceCard() {
+    private View buildSessionManagerCard() {
         LinearLayout card = panel();
-        card.addView(text("ADAPTIVE PERFORMANCE", 11, GOLD, true));
-        performanceSummary = text("", 13, FG, true);
-        addTop(card, performanceSummary, 6);
+        card.addView(text("SESSION CAPACITY", 11, GOLD, true));
+        capacitySummary = text("", 13, FG, true);
+        addTop(card, capacitySummary, 6);
         storageSummary = text("", 11, MUTED, false);
         addTop(card, storageSummary, 3);
         TextView detail = text(
-                "Hub adjusts the live-session limit using device RAM, available memory, battery saver, and thermal state. The six worker slots are a software maximum, not a device guarantee.",
+                "Adaptive RAM, battery-saver, and thermal session caps are disabled. The app offers all six worker slots; very low memory or overheating can still cause Android to stop a game or the app.",
                 11, MUTED, false);
         detail.setLineSpacing(dp(3), 1f);
         addTop(card, detail, 4);
@@ -255,9 +215,6 @@ public final class MainActivity extends Activity {
                 10, MUTED, false);
         compatibility.setLineSpacing(dp(2), 1f);
         addTop(card, compatibility, 4);
-        Button settings = button("Performance settings", PANEL_ALT, FG);
-        settings.setOnClickListener(v -> showPerformanceSettingsDialog());
-        addTop(card, settings, 8);
         Button resumeAll = button("Resume all recoverable sessions", PANEL_ALT, FG);
         resumeAll.setOnClickListener(v -> {
             recoverOpenSessions();
@@ -268,31 +225,21 @@ public final class MainActivity extends Activity {
                 Color.rgb(255, 214, 216));
         emergency.setOnClickListener(v -> confirmEmergencyStop());
         addTop(card, emergency, 6);
-        Button cap = button("Set maximum live sessions", PANEL_ALT, FG);
-        cap.setOnClickListener(v -> showSessionCapDialog());
-        addTop(card, cap, 6);
         Button cleanup = button("Clean unused Vault files", PANEL_ALT, FG);
         cleanup.setOnClickListener(v -> showVaultCleanupDialog());
         addTop(card, cleanup, 6);
         Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
         diagnostics.setOnClickListener(v -> openDiagnosticsExporter());
         addTop(card, diagnostics, 6);
-        refreshPerformanceCard();
+        refreshSessionCapacityCard();
         return card;
     }
 
-    private void refreshPerformanceCard() {
-        if (performanceSummary == null || performanceMonitor == null
-                || performanceSettingsStore == null || sessionProcessManager == null) return;
-        DevicePerformanceProfile device = performanceMonitor.snapshot();
-        PerformanceMode mode = performanceSettingsStore.getMode();
-        int manual = performanceSettingsStore.getManualSessionLimit();
-        int limit = PerformancePolicy.allowedSessionLimit(device, mode, manual);
-        if (temporaryLowMemoryPressure) limit = Math.min(limit, 1);
+    private void refreshSessionCapacityCard() {
+        if (capacitySummary == null || sessionProcessManager == null) return;
         int active = sessionProcessManager.getReservedSessionCount();
-        String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
-        performanceSummary.setText(getString(R.string.performance_summary,
-                mode.name(), active, limit, cap));
+        int capacity = SessionLanePool.Lane.values().length;
+        capacitySummary.setText(active + "/" + capacity + " LIVE WORKER SLOTS IN USE");
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
@@ -358,52 +305,11 @@ public final class MainActivity extends Activity {
                     long freed = com.trg.j2mehub.data.VaultStorageManager.cleanupUnusedJars(
                             getApplicationContext(), accountStore.getAll());
                     mainHandler.post(() -> {
-                        refreshPerformanceCard();
+                        refreshSessionCapacityCard();
                         Toast.makeText(this, "Freed " + formatSize(freed)
                                 + " from unused Vault files.", Toast.LENGTH_LONG).show();
                     });
                 }))
-                .show();
-    }
-
-    private void showSessionCapDialog() {
-        String[] choices = new String[]{"Automatic (recommended)", "1 session", "2 sessions",
-                "3 sessions", "4 sessions", "5 sessions", "6 sessions"};
-        int current = performanceSettingsStore.getManualSessionLimit();
-        new AlertDialog.Builder(this)
-                .setTitle("Manual session cap")
-                .setSingleChoiceItems(choices, current, (dialog, which) -> {
-                    performanceSettingsStore.setManualSessionLimit(which);
-                    refreshPerformanceCard();
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void showPerformanceSettingsDialog() {
-        PerformanceMode current = performanceSettingsStore.getMode();
-        String[] modes = new String[]{"Lite — lowest memory use",
-                "Balanced — adaptive recommended limit",
-                "Performance — use the measured device budget"};
-        int selected = current == PerformanceMode.LITE ? 0
-                : current == PerformanceMode.PERFORMANCE ? 2 : 1;
-        new AlertDialog.Builder(this)
-                .setTitle("Performance preset")
-                .setSingleChoiceItems(modes, selected, (dialog, which) -> {
-                    PerformanceMode mode = which == 0 ? PerformanceMode.LITE
-                            : which == 2 ? PerformanceMode.PERFORMANCE : PerformanceMode.BALANCED;
-                    performanceSettingsStore.setMode(mode);
-                    refreshPerformanceCard();
-                    applyActiveSurface();
-                    dialog.dismiss();
-                })
-                .setNeutralButton("Auto session cap", (dialog, which) -> {
-                    performanceSettingsStore.setManualSessionLimit(0);
-                    refreshPerformanceCard();
-                    applyActiveSurface();
-                })
-                .setPositiveButton("Done", null)
                 .show();
     }
 
@@ -591,15 +497,12 @@ public final class MainActivity extends Activity {
             return;
         }
         SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
-        DevicePerformanceProfile deviceProfile = performanceMonitor.snapshot();
-        int allowedSessions = PerformancePolicy.allowedSessionLimit(deviceProfile,
-                performanceSettingsStore.getMode(), performanceSettingsStore.getManualSessionLimit());
-        if (temporaryLowMemoryPressure) allowedSessions = Math.min(allowedSessions, 1);
+        int workerCapacity = SessionLanePool.Lane.values().length;
         if (assignedLane == null
-                && sessionProcessManager.getReservedSessionCount() >= allowedSessions) {
-            refreshPerformanceCard();
-            Toast.makeText(this, "Adaptive limit reached (" + allowedSessions
-                    + "). Switch to Lite mode, close another session, or wait for more memory.",
+                && sessionProcessManager.getReservedSessionCount() >= workerCapacity) {
+            refreshSessionCapacityCard();
+            Toast.makeText(this, "All " + workerCapacity
+                    + " live worker slots are occupied. Close a game tab before opening another.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -821,6 +724,7 @@ public final class MainActivity extends Activity {
             sessionSurfaceFrame.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
         }
         applyActiveSurface();
+        refreshSessionCapacityCard();
     }
 
     private void refreshProfileCards() {
@@ -1024,13 +928,10 @@ public final class MainActivity extends Activity {
         if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
 
         ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
-        PerformanceMode mode = performanceSettingsStore.getMode();
-        int globalFps = temporaryLowMemoryPressure ? 8 : PerformancePolicy.targetFps(mode);
-        int fps = settings.targetFps <= 0 ? globalFps : Math.min(settings.targetFps, globalFps);
+        int fps = settings.targetFps <= 0 ? 30 : settings.targetFps;
         if (!foreground) {
-            int backgroundFps = mode == PerformanceMode.PERFORMANCE ? 20
-                    : mode == PerformanceMode.BALANCED ? 12 : 8;
-            fps = Math.min(fps, backgroundFps);
+            // A static background frame budget does not reduce the number of open tabs.
+            fps = Math.min(fps, 15);
         }
 
         long generation = sessionProcessManager.getGeneration(lane, profileId);
@@ -1039,9 +940,7 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
                 .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
-                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE,
-                        Math.min(settings.renderScale, temporaryLowMemoryPressure ? 0.65f
-                                : PerformancePolicy.renderScale(mode)))
+                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                         foreground && settings.keepScreenOn)
                 .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
@@ -1602,7 +1501,7 @@ public final class MainActivity extends Activity {
                     try (java.io.OutputStream stream = output) {
                         com.trg.j2mehub.runtime.HubDiagnosticsExporter.write(
                                 getApplicationContext(), accountStore, sessionProcessManager,
-                                performanceSettingsStore, stream);
+                                stream);
                     }
                     mainHandler.post(() -> Toast.makeText(this, "Diagnostics report exported.",
                             Toast.LENGTH_LONG).show());
