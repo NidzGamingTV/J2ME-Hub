@@ -113,7 +113,8 @@ public final class HubEngineInstaller {
             File installedGameDir = new File(item.getPathExt());
             validateConvertedDirectory(installedGameDir);
             ensureProfileConfig(item.getPath());
-            return toInstalledGame(item, installedGameDir, preparedVaultRoot);
+            return toInstalledGame(item.getTitle(), installedGameDir, preparedVaultRoot,
+                    item.getPath(), item.getAuthor(), item.getVersion());
         } finally {
             repository.close();
         }
