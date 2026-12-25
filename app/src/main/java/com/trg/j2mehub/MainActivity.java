@@ -96,6 +96,7 @@ public final class MainActivity extends Activity {
     private TextView storageSummary;
     private String activeGroupFilter = "";
     private int visibleProfileCount = 20;
+    private boolean bulkStoppingSessions;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -222,6 +223,16 @@ public final class MainActivity extends Activity {
         Button settings = button("Performance settings", PANEL_ALT, FG);
         settings.setOnClickListener(v -> showPerformanceSettingsDialog());
         addTop(card, settings, 8);
+        Button resumeAll = button("Resume all recoverable sessions", PANEL_ALT, FG);
+        resumeAll.setOnClickListener(v -> {
+            recoverOpenSessions();
+            Toast.makeText(this, "Session recovery requested.", Toast.LENGTH_SHORT).show();
+        });
+        addTop(card, resumeAll, 6);
+        Button emergency = button("Emergency stop all sessions", Color.rgb(75, 31, 38),
+                Color.rgb(255, 214, 216));
+        emergency.setOnClickListener(v -> confirmEmergencyStop());
+        addTop(card, emergency, 6);
         Button cap = button("Set maximum live sessions", PANEL_ALT, FG);
         cap.setOnClickListener(v -> showSessionCapDialog());
         addTop(card, cap, 6);
@@ -252,6 +263,52 @@ public final class MainActivity extends Activity {
             storageSummary.setText("VAULT " + formatSize(vaultBytes)
                     + "  ·  GAME DATA " + formatSize(sessionBytes));
         }
+    }
+
+    private void confirmEmergencyStop() {
+        new AlertDialog.Builder(this)
+                .setTitle("Emergency stop all games?")
+                .setMessage("All live game workers will close and their auto-recovery flags will be cleared. Saved profiles, JARs, RMS, and game data will remain.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Stop all", (dialog, which) -> stopAllSessions())
+                .show();
+    }
+
+    private void stopAllSessions() {
+        bulkStoppingSessions = true;
+        try {
+            java.util.ArrayList<Long> ids = new java.util.ArrayList<>(
+                    sessionRecoveryStore.getRecoverableProfiles());
+            for (GameTab tab : tabController.getTabs()) {
+                if (!ids.contains(tab.getProfileId())) ids.add(tab.getProfileId());
+            }
+            for (Long profileId : ids) {
+                if (tabController.isOpen(profileId)) {
+                    closeProfileTab(profileId);
+                    continue;
+                }
+                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+                long generation = lane == null ? 0L
+                        : sessionProcessManager.getGeneration(lane, profileId);
+                Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                        .setPackage(getPackageName())
+                        .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                        .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+                sendBroadcast(close);
+                sessionRecoveryStore.markStopped(profileId);
+                sessionControlStore.clear(profileId);
+                attachedSessionSurfaces.remove(profileId);
+                resetSessionSurface(profileId);
+            }
+            tabController.closeAll();
+            persistTabState();
+            refreshTabs();
+            refreshProfileCards();
+        } finally {
+            bulkStoppingSessions = false;
+        }
+        Toast.makeText(this, "Emergency stop sent. Saved profiles and game data were kept.",
+                Toast.LENGTH_LONG).show();
     }
 
     private void showVaultCleanupDialog() {
@@ -809,7 +866,7 @@ public final class MainActivity extends Activity {
         sendBroadcast(close);
 
         refreshTabs();
-        if (wasActive) {
+        if (wasActive && !bulkStoppingSessions) {
             AccountProfile fallback = findProfile(tabController.getActiveProfileId());
             if (fallback != null) launchProfile(fallback, false);
         }
