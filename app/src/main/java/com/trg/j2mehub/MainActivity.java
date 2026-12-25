@@ -987,6 +987,7 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
+                        intent.putExtra("com.trg.j2mehub.GAME_SHA256", profile.jarAssetSha256);
                         ProfileSettings profileSettings = ProfileSettings.decode(profile.settingsJson);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, profileSettings.targetFps);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
