@@ -47,18 +47,20 @@ def main() -> int:
         f"{upstream_count} upstream finding(s) tracked separately."
     )
 
-    errors = [(issue, source) for issue, source in hub_issues
-              if issue.get("severity") == "Error"]
-    for issue, source in errors:
+    blocking = [(issue, source) for issue, source in hub_issues
+                if issue.get("severity") in {"Error", "Warning"}]
+    for issue, source in blocking:
+        severity = issue.get("severity", "Unknown").upper()
         print(
-            f"HUB LINT ERROR [{issue.get('id', 'Unknown')}] "
+            f"HUB LINT {severity} [{issue.get('id', 'Unknown')}] "
             f"{source}: {issue.get('message', '').strip()}"
         )
-    if errors:
-        print("Hub source lint gate failed.", file=sys.stderr)
+    if blocking:
+        print("Hub source lint gate failed (errors and warnings).", file=sys.stderr)
         return 1
 
-    print("Hub-owned source lint gate passed. Review the upstream lint report separately.")
+    print("Hub-owned source lint gate passed with zero errors and warnings. "
+          "Review the upstream lint report separately.")
     return 0
 
 
