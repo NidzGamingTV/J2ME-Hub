@@ -147,7 +147,17 @@ public final class ProfileBackupManager {
             }
             return newProfileId;
         } catch (Exception error) {
-            if (newProfileId > 0L) store.delete(newProfileId);
+            if (newProfileId > 0L) {
+                MacroStore.clearProfile(context, newProfileId);
+                try {
+                    File partialSession = SessionStorageLayout.profileRoot(
+                            context.getFilesDir(), newProfileId);
+                    deleteRecursively(partialSession);
+                } catch (Exception ignored) {
+                    // The profile record is still removed even if partial cleanup fails.
+                }
+                store.delete(newProfileId);
+            }
             if (error instanceof IOException) throw (IOException) error;
             throw new IOException("Profile restore failed: " + error.getMessage(), error);
         } finally {
