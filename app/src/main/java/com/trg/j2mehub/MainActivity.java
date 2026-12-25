@@ -1344,14 +1344,20 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
-        boolean existingProcessAlive = existingLane != null
-                && sessionProcessManager.isProcessAlive(existingLane);
+        boolean recoveryRequested = sessionRecoveryStore.shouldRecover(profile.id);
+        SessionLanePool.Lane existingLane = sessionProcessManager.findAssignedLane(profile.id);
+        // A running/recoverable profile already owns this worker lane. Reuse the
+        // persisted lane without scanning ActivityManager's full process list.
+        // Only check liveness for a lane whose recovery/keep-alive flag was cleared.
+        boolean existingProcessAlive = existingLane != null && recoveryRequested;
+        if (existingLane != null && !recoveryRequested) {
+            existingProcessAlive = sessionProcessManager.isProcessAlive(existingLane);
+        }
         if (SessionLeaseToken.shouldWaitForClosingWorker(
                 existingLane == null ? 0L : profile.id,
                 profile.id,
                 existingProcessAlive,
-                sessionRecoveryStore.shouldRecover(profile.id))) {
+                recoveryRequested)) {
             Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
                     Toast.LENGTH_SHORT).show();
             return;
@@ -1385,12 +1391,11 @@ public final class MainActivity extends Activity {
             if (!launchesInProgress.add(profile.id)) return;
         }
 
-        final SessionLanePool.Lane previousLane = existingLane;
-        final boolean alreadyRunning = previousLane != null
-                && sessionProcessManager.isProcessAlive(previousLane);
+        final boolean alreadyRunning = existingLane != null && recoveryRequested;
         final SessionLanePool.Lane lane;
         try {
-            lane = sessionProcessManager.acquire(profile.id);
+            lane = existingLane != null && recoveryRequested
+                    ? existingLane : sessionProcessManager.acquire(profile.id);
         } catch (Exception error) {
             synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
             sessionRecoveryStore.markStopped(profile.id);
