@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
     private PerformanceSettingsStore performanceSettingsStore;
+    private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
     private DevicePerformanceMonitor performanceMonitor;
     private TextView performanceSummary;
     private String activeGroupFilter = "";
@@ -113,6 +114,7 @@ public final class MainActivity extends Activity {
         sessionRecoveryStore = new SessionRecoveryStore(this);
         performanceSettingsStore = new PerformanceSettingsStore(this);
         performanceMonitor = new DevicePerformanceMonitor(this);
+        sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
         renderScreen();
     }
@@ -309,7 +311,11 @@ public final class MainActivity extends Activity {
         TextView name = text(profile.displayName, 16, FG, true);
         heading.addView(name, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView status = text("SAVED", 10, GOLD, true);
+        SessionLanePool.Lane currentLane = sessionProcessManager.findLane(profile.id);
+        boolean live = currentLane != null && sessionProcessManager.isProcessAlive(currentLane);
+        boolean paused = sessionControlStore.isPaused(profile.id);
+        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "SAVED",
+                10, live ? (paused ? GOLD : Color.rgb(116, 214, 157)) : GOLD, true);
         status.setPadding(dp(9), dp(5), dp(9), dp(5));
         status.setBackground(roundRect(Color.rgb(49, 43, 31), dp(20)));
         heading.addView(status);
@@ -357,6 +363,12 @@ public final class MainActivity extends Activity {
         settings.setOnClickListener(v -> showProfileSettingsDialog(profile));
         tools.addView(settings, settingsParams);
         addTop(card, tools, 8);
+        if (live) {
+            Button pause = button(paused ? "Resume session" : "Pause session",
+                    paused ? ACCENT : PANEL_ALT, FG);
+            pause.setOnClickListener(v -> setSessionPaused(profile.id, !paused));
+            addTop(card, pause, 6);
+        }
         return card;
     }
 
@@ -502,6 +514,12 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
+                        ProfileSettings profileSettings = ProfileSettings.decode(profile.settingsJson);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, profileSettings.targetFps);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, profileSettings.keepScreenOn);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, profileSettings.buttonOpacity);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, profileSettings.orientation);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
                         Bundle surfaceData = new Bundle();
@@ -674,6 +692,7 @@ public final class MainActivity extends Activity {
 
         attachedSessionSurfaces.remove(profileId);
         sessionRecoveryStore.markStopped(profileId);
+        sessionControlStore.clear(profileId);
         resetSessionSurface(profileId);
 
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
@@ -933,6 +952,24 @@ public final class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    private void setSessionPaused(long profileId, boolean paused) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            Toast.makeText(this, "This game session is not running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent command = new Intent(paused
+                ? SessionSurfaceProtocol.ACTION_PAUSE_SESSION
+                : SessionSurfaceProtocol.ACTION_RESUME_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+        sendBroadcast(command);
+        sessionControlStore.setPaused(profileId, paused);
+        refreshProfileCards();
     }
 
     private void applyProfileSettings(long profileId, ProfileSettings settings) {
