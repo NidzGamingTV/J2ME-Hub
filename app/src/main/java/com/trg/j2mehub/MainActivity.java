@@ -951,9 +951,23 @@ public final class MainActivity extends Activity {
         if (sessionSurfaceFrame == null) return;
         long activeId = tabController.getActiveProfileId();
         for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            boolean active = entry.getKey() == activeId;
-            entry.getValue().setVisibility(active ? View.VISIBLE : View.INVISIBLE);
-            dispatchEffectiveProfileSettings(entry.getKey(), active);
+            long profileId = entry.getKey();
+            boolean active = profileId == activeId;
+            SurfaceView surface = entry.getValue();
+            surface.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            if (active) surface.requestFocus();
+            dispatchEffectiveProfileSettings(profileId, active);
+            if (attachedSessionSurfaces.contains(profileId)
+                    && sessionControlStore.isPaused(profileId)) {
+                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+                long generation = lane == null ? 0L
+                        : sessionProcessManager.getGeneration(lane, profileId);
+                Intent pause = new Intent(SessionSurfaceProtocol.ACTION_PAUSE_SESSION)
+                        .setPackage(getPackageName())
+                        .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                        .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+                sendBroadcast(pause);
+            }
         }
     }
 
@@ -1071,16 +1085,19 @@ public final class MainActivity extends Activity {
         boolean recording = com.trg.j2mehub.runtime.MacroStore.isRecording(this, profile.id);
         String[] actions = live
                 ? (recording
-                    ? new String[]{"Stop recording and save", "Play saved macro", "Delete saved macro"}
-                    : new String[]{"Record new macro", "Play saved macro", "Delete saved macro"})
+                    ? new String[]{"Stop recording and save", "Play saved macro", "Stop playback", "Delete saved macro"}
+                    : new String[]{"Record new macro", "Play saved macro", "Stop playback", "Delete saved macro"})
                 : new String[]{"Play saved macro", "Delete saved macro"};
         new AlertDialog.Builder(this)
                 .setTitle("Macros · " + profile.displayName)
                 .setItems(actions, (dialog, which) -> {
                     String action = actions[which];
                     if (action.startsWith("Record")) promptMacroName(profile);
-                    else if (action.startsWith("Stop")) stopMacroRecording(profile);
-                    else if (action.startsWith("Play")) chooseMacro(profile, false);
+                    else if (action.startsWith("Stop recording")) stopMacroRecording(profile);
+                    else if (action.equals("Stop playback")) {
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_STOP_PLAYBACK, null);
+                    } else if (action.startsWith("Play")) chooseMacro(profile, false);
                     else chooseMacro(profile, true);
                 })
                 .setNegativeButton("Close", null)
@@ -1111,10 +1128,12 @@ public final class MainActivity extends Activity {
     private void stopMacroRecording(AccountProfile profile) {
         sendMacroCommand(profile.id,
                 com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_STOP_RECORD, null);
-        com.trg.j2mehub.runtime.MacroSequence sequence =
-                com.trg.j2mehub.runtime.MacroStore.finishRecording(this, profile.id);
-        Toast.makeText(this, sequence.size() + " key events saved in this profile's macro library.",
-                Toast.LENGTH_LONG).show();
+        mainHandler.postDelayed(() -> {
+            com.trg.j2mehub.runtime.MacroSequence sequence =
+                    com.trg.j2mehub.runtime.MacroStore.finishRecording(this, profile.id);
+            Toast.makeText(this, sequence.size() + " key events saved in this profile's macro library.",
+                    Toast.LENGTH_LONG).show();
+        }, 250L);
     }
 
     private void chooseMacro(AccountProfile profile, boolean delete) {
