@@ -194,8 +194,7 @@ public final class MainActivity extends Activity {
         header.addView(slots);
         shell.addView(header);
 
-        // Keep the live SurfaceView visible and attached while users navigate.
-        // Hiding a SurfaceView page can trigger surfaceDestroyed on Android.
+        // The tab strip stays in the Hub; the selected game surface expands only on request.
         sessionDock = buildPersistentSessionDock();
         LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -282,7 +281,7 @@ public final class MainActivity extends Activity {
         return dock;
     }
 
-        private ScrollView createPageScroll() {
+    private ScrollView createPageScroll() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -1465,7 +1464,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-        private void closeProfileTab(long profileId) {
+    private void closeProfileTab(long profileId) {
         if (!tabController.close(profileId)) return;
         persistTabState();
 
@@ -1489,7 +1488,7 @@ public final class MainActivity extends Activity {
         refreshTabs();
     }
 
-        private SurfaceView getOrCreateSessionSurface(long profileId) {
+    private SurfaceView getOrCreateSessionSurface(long profileId) {
         SurfaceView existing = sessionSurfaces.get(profileId);
         if (existing != null) return existing;
         if (sessionSurfaceFrame == null) throw new IllegalStateException("Hub surface is not ready.");
@@ -1624,7 +1623,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
         if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
