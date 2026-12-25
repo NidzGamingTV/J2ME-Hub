@@ -1844,6 +1844,14 @@ public final class MainActivity extends Activity {
             SurfaceView surface = entry.getValue();
             int desiredVisibility = active ? View.VISIBLE : View.INVISIBLE;
             if (surface.getVisibility() != desiredVisibility) {
+                if (!active && surface.getVisibility() == View.VISIBLE) {
+                    // Invalidate the host token state before SurfaceView visibility
+                    // destroys its display surface. The worker process remains alive,
+                    // but the next selection must send a fresh host token.
+                    attachedSessionSurfaces.remove(profileId);
+                    readySessionSurfaces.remove(profileId);
+                    appliedSessionSettings.remove(profileId);
+                }
                 surface.setVisibility(desiredVisibility);
             }
             if (active && !surface.isFocused()) surface.requestFocus();
