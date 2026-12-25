@@ -10,7 +10,7 @@
 ## Changes
 
 - Replace the tab strip's remove-all/recreate behavior with stable per-profile tab views. Only added/closed/reordered tabs are structurally changed; selecting a tab only changes the active styling and scroll position.
-- Combine the Accounts/Maximize control and horizontal tab strip into one compact row, returning the saved game viewport height.
+- Combine the Accounts/Minimize control and horizontal tab strip into one compact row in the dedicated game screen. Hide the tab strip from the minimized account manager; opening a profile row enters the game view.
 - Keep the portrait-first account manager compact with tighter profile rows and action buttons.
 - Update only the worker leaving the foreground and the worker entering it. Do not scan all tabs and broadcast updated settings on every tab-strip refresh.
 - Cache each worker's effective settings state by profile, worker generation, settings JSON and foreground/background state. Repeated identical refreshes do not rebroadcast settings.
@@ -39,7 +39,9 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 |---|---|---|
 | Fresh launch with 12+ previously open tabs | Account manager appears without rebuilding all game surfaces | NOT RUN |
 | Portrait layout at 320–360 dp width | Toolbar, counters and account actions remain within screen width; no clipped/overlapping controls | NOT RUN |
-| Maximize game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
+| Open/maximize a game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
+| Minimize back to account manager | Tab strip is hidden; account manager shows only the account list and top actions | NOT RUN |
+| Reopen a background account row | Returns to its existing game tab/worker without creating a duplicate process | NOT RUN |
 | Switch between 12+ already-running tabs | Existing tabs switch without starting a duplicate worker or rebuilding all tab views | NOT RUN |
 | Switch A → B → C → A repeatedly | Other game sessions continue; no unexpected pause, relaunch, reconnect or loss of game state | NOT RUN |
 | Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused by tab switching | NOT RUN |
