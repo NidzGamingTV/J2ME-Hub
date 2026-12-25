@@ -373,6 +373,10 @@ public final class MainActivity extends Activity {
         settings.setOnClickListener(v -> showProfileSettingsDialog(profile));
         tools.addView(settings, settingsParams);
         addTop(card, tools, 8);
+        Button macros = button("Macros", PANEL_ALT, FG);
+        macros.setEnabled(live);
+        macros.setOnClickListener(v -> showMacroDialog(profile));
+        addTop(card, macros, 6);
         Button backup = button("Export full profile backup", PANEL_ALT, FG);
         backup.setOnClickListener(v -> openBackupExporter(profile));
         addTop(card, backup, 6);
@@ -873,6 +877,108 @@ public final class MainActivity extends Activity {
                     refreshProfileCards();
                 }));
         dialog.show();
+    }
+
+    private void showMacroDialog(AccountProfile profile) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
+        boolean live = lane != null && sessionProcessManager.isProcessAlive(lane);
+        boolean recording = com.trg.j2mehub.runtime.MacroStore.isRecording(this, profile.id);
+        String[] actions = live
+                ? (recording
+                    ? new String[]{"Stop recording and save", "Play saved macro", "Delete saved macro"}
+                    : new String[]{"Record new macro", "Play saved macro", "Delete saved macro"})
+                : new String[]{"Play saved macro", "Delete saved macro"};
+        new AlertDialog.Builder(this)
+                .setTitle("Macros · " + profile.displayName)
+                .setItems(actions, (dialog, which) -> {
+                    String action = actions[which];
+                    if (action.startsWith("Record")) promptMacroName(profile);
+                    else if (action.startsWith("Stop")) stopMacroRecording(profile);
+                    else if (action.startsWith("Play")) chooseMacro(profile, false);
+                    else chooseMacro(profile, true);
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void promptMacroName(AccountProfile profile) {
+        EditText name = input("Macro name");
+        new AlertDialog.Builder(this)
+                .setTitle("Record key sequence")
+                .setView(name)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start recording", (dialog, which) -> {
+                    try {
+                        String value = name.getText().toString();
+                        com.trg.j2mehub.runtime.MacroStore.startRecording(this, profile.id, value);
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_START_RECORD, null);
+                        Toast.makeText(this, "Recording started. Play the game normally, then stop recording.",
+                                Toast.LENGTH_LONG).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void stopMacroRecording(AccountProfile profile) {
+        sendMacroCommand(profile.id,
+                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_STOP_RECORD, null);
+        com.trg.j2mehub.runtime.MacroSequence sequence =
+                com.trg.j2mehub.runtime.MacroStore.finishRecording(this, profile.id);
+        Toast.makeText(this, sequence.size() + " key events saved in this profile's macro library.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void chooseMacro(AccountProfile profile, boolean delete) {
+        List<String> names = com.trg.j2mehub.runtime.MacroStore.getMacroNames(this, profile.id);
+        if (names.isEmpty()) {
+            Toast.makeText(this, "No saved macros for this profile.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] options = names.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(delete ? "Delete macro" : "Play macro")
+                .setItems(options, (dialog, which) -> {
+                    String name = options[which];
+                    if (delete) {
+                        com.trg.j2mehub.runtime.MacroStore.delete(this, profile.id, name);
+                        Toast.makeText(this, "Macro deleted.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        com.trg.j2mehub.runtime.MacroSequence macro =
+                                com.trg.j2mehub.runtime.MacroStore.load(this, profile.id, name);
+                        if (macro.size() == 0) {
+                            Toast.makeText(this, "This macro has no recorded key events.",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_PLAY,
+                                macro.encode());
+                        Toast.makeText(this, "Playing " + name + ".", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void sendMacroCommand(long profileId, String action, String sequence) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            Toast.makeText(this, "This profile has no live game session.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent command = new Intent(action)
+                .setPackage(getPackageName())
+                .putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_GENERATION, generation);
+        if (sequence != null) {
+            command.putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_SEQUENCE, sequence);
+        }
+        sendBroadcast(command);
     }
 
     private void openDiagnosticsExporter() {
