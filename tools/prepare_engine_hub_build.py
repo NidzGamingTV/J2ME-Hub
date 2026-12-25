@@ -182,6 +182,21 @@ def patch_manifest() -> None:
             ANDROID + "name": "com.trg.j2mehub.macro.KEY_CAPTURED"
         })
 
+    schedule_receiver_name = "com.trg.j2mehub.runtime.ScheduledLaunchReceiver"
+    if not any(node.attrib.get(ANDROID + "name") == schedule_receiver_name
+               for node in app.findall("receiver")):
+        ET.SubElement(app, "receiver", {
+            ANDROID + "name": schedule_receiver_name,
+            ANDROID + "exported": "false",
+        })
+
+    notification_permission = "android.permission.POST_NOTIFICATIONS"
+    if not any(node.attrib.get(ANDROID + "name") == notification_permission
+               for node in root.findall("uses-permission")):
+        ET.SubElement(root, "uses-permission", {
+            ANDROID + "name": notification_permission,
+        })
+
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
     # The Hub is the sole task root. Session workers remain process-isolated,
