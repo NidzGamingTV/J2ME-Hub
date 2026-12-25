@@ -333,7 +333,9 @@ public final class MainActivity extends Activity {
                 break;
             }
         }
-        if (!assigned) {
+        boolean anyWorkerReserved = sessionProcessManager != null
+                && sessionProcessManager.getReservedSessionCount() > 0;
+        if (!assigned && !anyWorkerReserved) {
             builder.setNeutralButton("Delete from Vault", (dialog, which) -> {
                 new AlertDialog.Builder(this)
                         .setTitle("Delete Vault game?")
