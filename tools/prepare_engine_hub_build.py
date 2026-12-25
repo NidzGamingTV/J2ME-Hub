@@ -58,11 +58,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 6", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 14", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.3.0-trial1.3.0"',
+        '        versionName = "0.8.0-trial1.8.2"',
         "Hub version name",
     )
     text = replace_once(
@@ -78,10 +78,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial130"',
+        '            applicationIdSuffix = ".trial182"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.3.0", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.2", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -163,6 +163,38 @@ def patch_manifest() -> None:
         receiver = ET.SubElement(app, "receiver", {
             ANDROID + "name": receiver_name,
             ANDROID + "exported": "false",
+        })
+
+    macro_receiver_name = "com.trg.j2mehub.runtime.MacroCaptureReceiver"
+    macro_receiver = None
+    for existing in app.findall("receiver"):
+        if existing.attrib.get(ANDROID + "name") == macro_receiver_name:
+            macro_receiver = existing
+            break
+    if macro_receiver is None:
+        macro_receiver = ET.SubElement(app, "receiver", {
+            ANDROID + "name": macro_receiver_name,
+            ANDROID + "exported": "false",
+        })
+    if not macro_receiver.findall("intent-filter"):
+        filter_node = ET.SubElement(macro_receiver, "intent-filter")
+        ET.SubElement(filter_node, "action", {
+            ANDROID + "name": "com.trg.j2mehub.macro.KEY_CAPTURED"
+        })
+
+    schedule_receiver_name = "com.trg.j2mehub.runtime.ScheduledLaunchReceiver"
+    if not any(node.attrib.get(ANDROID + "name") == schedule_receiver_name
+               for node in app.findall("receiver")):
+        ET.SubElement(app, "receiver", {
+            ANDROID + "name": schedule_receiver_name,
+            ANDROID + "exported": "false",
+        })
+
+    notification_permission = "android.permission.POST_NOTIFICATIONS"
+    if not any(node.attrib.get(ANDROID + "name") == notification_permission
+               for node in root.findall("uses-permission")):
+        ET.SubElement(root, "uses-permission", {
+            ANDROID + "name": notification_permission,
         })
 
     tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -257,6 +289,32 @@ def patch_runtime() -> None:
         f'''if (!pauseSuppressed && !pauseDisabled &&
 \t\t\t\t!getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) {{''',
         "Hub instant-switch keep-alive behavior",
+    )
+    activity = replace_once(
+        activity,
+        "\tpublic void setCurrent(Displayable displayable) {",
+        """\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
+\t\t\tint opacity, String orientation) {
+\t\tif (microLoader != null) microLoader.setLimitFps(fps <= 0 ? -1 : fps);
+\t\tif (binding != null) {
+\t\t\tfloat safeScale = Math.max(0.5f, Math.min(1.0f, scale));
+\t\t\tbinding.displayableContainer.setScaleX(safeScale);
+\t\t\tbinding.displayableContainer.setScaleY(safeScale);
+\t\t\tbinding.overlayView.setAlpha(Math.max(0.1f, Math.min(1.0f, opacity / 100.0f)));
+\t\t}
+\t\tif (keepScreenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+\t\telse getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+\t\t} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+\t\t} else {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+\t\t}
+\t}
+
+\tpublic void setCurrent(Displayable displayable) {""",
+        "per-profile runtime FPS, scaling, keypad opacity, and orientation settings",
     )
     activity_path.write_text(activity, encoding="utf-8")
 

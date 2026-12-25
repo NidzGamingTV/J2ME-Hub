@@ -1,8 +1,11 @@
 package com.trg.j2mehub;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -19,6 +22,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -31,6 +35,7 @@ import com.trg.j2mehub.data.AccountProfileRules;
 import com.trg.j2mehub.data.AccountStore;
 import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
+import com.trg.j2mehub.data.ProfileSettings;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
 import com.trg.j2mehub.runtime.SessionLanePool;
@@ -59,6 +64,10 @@ import java.util.concurrent.Executors;
 /** First standalone J2ME Hub screen: profile library and per-profile JAR linking. */
 public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_JAR = 4101;
+    private static final int REQUEST_EXPORT_PROFILE = 4102;
+    private static final int REQUEST_IMPORT_BACKUP = 4103;
+    private static final int REQUEST_EXPORT_DIAGNOSTICS = 4104;
+    private static final int REQUEST_POST_NOTIFICATIONS = 4105;
     private static final int BG = Color.rgb(9, 11, 16);
     private static final int PANEL = Color.rgb(20, 24, 33);
     private static final int PANEL_ALT = Color.rgb(28, 33, 44);
@@ -73,8 +82,16 @@ public final class MainActivity extends Activity {
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
     private long jarTargetProfileId = -1L;
+    private long backupTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
+    private com.trg.j2mehub.runtime.SessionHealthStore sessionHealthStore;
+    private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
+    private TextView capacitySummary;
+    private TextView storageSummary;
+    private String activeGroupFilter = "";
+    private int visibleProfileCount = 20;
+    private boolean bulkStoppingSessions;
     private final Set<Long> launchesInProgress = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -99,8 +116,11 @@ public final class MainActivity extends Activity {
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
         sessionRecoveryStore = new SessionRecoveryStore(this);
+        sessionHealthStore = new com.trg.j2mehub.runtime.SessionHealthStore(this);
+        sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
         renderScreen();
+        handleScheduledLaunch(getIntent());
     }
 
     @Override
@@ -108,8 +128,10 @@ public final class MainActivity extends Activity {
         super.onResume();
         if (sessionProcessManager != null) sessionProcessManager.reconcile();
         applyActiveSurface();
+        refreshSessionCapacityCard();
         recoverOpenSessions();
     }
+
 
     @Override
     protected void onDestroy() {
@@ -133,7 +155,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(text("J2ME HUB", 27, FG, true));
-        TextView subtitle = text("SINGLE HUB  ·  DYNAMIC MULTI-SESSION  ·  TRIAL 1.3.0", 11, MUTED, true);
+        TextView subtitle = text("SINGLE HUB  ·  SIX FIXED WORKER SLOTS  ·  TRIAL 1.8.2", 11, MUTED, true);
         subtitle.setLetterSpacing(0.08f);
         addTop(root, subtitle, 4);
 
@@ -156,6 +178,7 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame.setMinimumHeight(dp(340));
         addTop(root, sessionSurfaceFrame, 10);
         addTop(root, buildEngineCard(), 18);
+        addTop(root, buildSessionManagerCard(), 9);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
         profileCardsContainer = new LinearLayout(this);
@@ -164,7 +187,7 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are unlimited. Live sessions use isolated worker processes hosted inside this Hub surface. Six live worker lanes are available in this trial; practical capacity depends on device memory and performance.",
+                "Saved profiles are unlimited. Adaptive session limits are disabled. All six isolated worker slots are available; Android may still stop sessions if device resources are exhausted.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
@@ -173,6 +196,121 @@ public final class MainActivity extends Activity {
         for (GameTab tab : tabController.getTabs()) {
             getOrCreateSessionSurface(tab.getProfileId());
         }
+    }
+
+    private View buildSessionManagerCard() {
+        LinearLayout card = panel();
+        card.addView(text("SESSION CAPACITY", 11, GOLD, true));
+        capacitySummary = text("", 13, FG, true);
+        addTop(card, capacitySummary, 6);
+        storageSummary = text("", 11, MUTED, false);
+        addTop(card, storageSummary, 3);
+        TextView detail = text(
+                "Adaptive RAM, battery-saver, and thermal session caps are disabled. The app offers all six worker slots; very low memory or overheating can still cause Android to stop a game or the app.",
+                11, MUTED, false);
+        detail.setLineSpacing(dp(3), 1f);
+        addTop(card, detail, 4);
+        TextView compatibility = text(
+                com.trg.j2mehub.runtime.CompatibilityAdvisor.currentMessage(),
+                10, MUTED, false);
+        compatibility.setLineSpacing(dp(2), 1f);
+        addTop(card, compatibility, 4);
+        Button resumeAll = button("Resume all recoverable sessions", PANEL_ALT, FG);
+        resumeAll.setOnClickListener(v -> {
+            recoverOpenSessions();
+            Toast.makeText(this, "Session recovery requested.", Toast.LENGTH_SHORT).show();
+        });
+        addTop(card, resumeAll, 6);
+        Button emergency = button("Emergency stop all sessions", Color.rgb(75, 31, 38),
+                Color.rgb(255, 214, 216));
+        emergency.setOnClickListener(v -> confirmEmergencyStop());
+        addTop(card, emergency, 6);
+        Button cleanup = button("Clean unused Vault files", PANEL_ALT, FG);
+        cleanup.setOnClickListener(v -> showVaultCleanupDialog());
+        addTop(card, cleanup, 6);
+        Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
+        diagnostics.setOnClickListener(v -> openDiagnosticsExporter());
+        addTop(card, diagnostics, 6);
+        refreshSessionCapacityCard();
+        return card;
+    }
+
+    private void refreshSessionCapacityCard() {
+        if (capacitySummary == null || sessionProcessManager == null) return;
+        int active = sessionProcessManager.getReservedSessionCount();
+        int capacity = SessionLanePool.Lane.values().length;
+        capacitySummary.setText(getString(R.string.session_capacity_summary, active, capacity));
+        long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
+        long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
+        if (storageSummary != null) {
+            storageSummary.setText(getString(R.string.storage_summary,
+                    formatSize(vaultBytes), formatSize(sessionBytes)));
+        }
+    }
+
+    private void confirmEmergencyStop() {
+        new AlertDialog.Builder(this)
+                .setTitle("Emergency stop all games?")
+                .setMessage("All live game workers will close and their auto-recovery flags will be cleared. Saved profiles, JARs, RMS, and game data will remain.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Stop all", (dialog, which) -> stopAllSessions())
+                .show();
+    }
+
+    private void stopAllSessions() {
+        bulkStoppingSessions = true;
+        try {
+            java.util.ArrayList<Long> ids = new java.util.ArrayList<>(
+                    sessionRecoveryStore.getRecoverableProfiles());
+            for (GameTab tab : tabController.getTabs()) {
+                if (!ids.contains(tab.getProfileId())) ids.add(tab.getProfileId());
+            }
+            for (Long profileId : ids) {
+                if (tabController.isOpen(profileId)) {
+                    closeProfileTab(profileId);
+                    continue;
+                }
+                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+                long generation = lane == null ? 0L
+                        : sessionProcessManager.getGeneration(lane, profileId);
+                Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                        .setPackage(getPackageName())
+                        .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                        .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+                sendBroadcast(close);
+                sessionRecoveryStore.markStopped(profileId);
+                sessionControlStore.clear(profileId);
+                attachedSessionSurfaces.remove(profileId);
+                resetSessionSurface(profileId);
+            }
+            tabController.closeAll();
+            persistTabState();
+            refreshTabs();
+            refreshProfileCards();
+        } finally {
+            bulkStoppingSessions = false;
+        }
+        Toast.makeText(this, "Emergency stop sent. Saved profiles and game data were kept.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void showVaultCleanupDialog() {
+        long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
+        new AlertDialog.Builder(this)
+                .setTitle("Clean unused Vault files?")
+                .setMessage("This removes only JAR copies that no saved profile references and import .part files older than 24 hours. Session saves and RMS data are never removed. Current Vault size: "
+                        + formatSize(vaultBytes))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clean", (dialog, which) -> importExecutor.execute(() -> {
+                    long freed = com.trg.j2mehub.data.VaultStorageManager.cleanupUnusedJars(
+                            getApplicationContext(), accountStore.getAll());
+                    mainHandler.post(() -> {
+                        refreshSessionCapacityCard();
+                        Toast.makeText(this, "Freed " + formatSize(freed)
+                                + " from unused Vault files.", Toast.LENGTH_LONG).show();
+                    });
+                }))
+                .show();
     }
 
     private View buildEngineCard() {
@@ -192,9 +330,19 @@ public final class MainActivity extends Activity {
         TextView heading = text("Account Library", 19, FG, true);
         row.addView(heading, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button importBackup = button("Import backup", PANEL_ALT, FG);
+        importBackup.setOnClickListener(v -> openBackupImporter());
+        row.addView(importBackup);
+        Button groups = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
+                PANEL_ALT, FG);
+        groups.setOnClickListener(v -> showGroupFilterDialog());
+        row.addView(groups);
         Button add = button("Add profile", ACCENT, FG);
         add.setOnClickListener(v -> showAddProfileDialog());
-        row.addView(add);
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addParams.leftMargin = dp(8);
+        row.addView(add, addParams);
         return row;
     }
 
@@ -232,7 +380,11 @@ public final class MainActivity extends Activity {
         TextView name = text(profile.displayName, 16, FG, true);
         heading.addView(name, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView status = text("SAVED", 10, GOLD, true);
+        SessionLanePool.Lane currentLane = sessionProcessManager.findLane(profile.id);
+        boolean live = currentLane != null && sessionProcessManager.isProcessAlive(currentLane);
+        boolean paused = sessionControlStore.isPaused(profile.id);
+        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "SAVED",
+                10, live ? (paused ? GOLD : Color.rgb(116, 214, 157)) : GOLD, true);
         status.setPadding(dp(9), dp(5), dp(9), dp(5));
         status.setBackground(roundRect(Color.rgb(49, 43, 31), dp(20)));
         heading.addView(status);
@@ -241,6 +393,14 @@ public final class MainActivity extends Activity {
         addTop(card, text(profile.gameTitle, 13, MUTED, false), 5);
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
+        }
+        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+            addTop(card, text("GROUP: " + profile.groupName, 10, GOLD, true), 3);
+        }
+        int crashCount = sessionHealthStore.getCrashCount(profile.id);
+        if (crashCount > 0) {
+            addTop(card, text("RECOVERIES: " + sessionHealthStore.getRecoveryCount(profile.id)
+                    + "  ·  CRASHES: " + crashCount, 10, MUTED, true), 3);
         }
         String jarStatus = profile.hasPrivateJarCopy()
                 ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
@@ -266,6 +426,42 @@ public final class MainActivity extends Activity {
         remove.setOnClickListener(v -> confirmDelete(profile));
         actions.addView(remove, removeParams);
         addTop(card, actions, 2);
+
+        LinearLayout tools = new LinearLayout(this);
+        Button group = button("Group", PANEL_ALT, FG);
+        group.setOnClickListener(v -> showEditGroupDialog(profile));
+        tools.addView(group, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        Button settings = button("Game settings", PANEL_ALT, FG);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        settingsParams.leftMargin = dp(6);
+        settings.setOnClickListener(v -> showProfileSettingsDialog(profile));
+        tools.addView(settings, settingsParams);
+        addTop(card, tools, 8);
+        Button macros = button("Macros", PANEL_ALT, FG);
+        macros.setEnabled(live);
+        macros.setOnClickListener(v -> showMacroDialog(profile));
+        addTop(card, macros, 6);
+        Button backup = button("Export full profile backup", PANEL_ALT, FG);
+        backup.setOnClickListener(v -> openBackupExporter(profile));
+        addTop(card, backup, 6);
+        boolean reminderScheduled =
+                com.trg.j2mehub.runtime.ScheduledLaunchScheduler.isScheduled(this, profile.id);
+        Button schedule = button(reminderScheduled ? "Manage launch reminder" : "Schedule launch reminder",
+                PANEL_ALT, FG);
+        schedule.setOnClickListener(v -> {
+            if (reminderScheduled) showScheduledReminderDialog(profile);
+            else showScheduleDialog(profile);
+        });
+        addTop(card, schedule, 6);
+        if (live) {
+            Button pause = button(paused ? "Resume session" : "Pause session",
+                    paused ? ACCENT : PANEL_ALT, FG);
+            pause.setOnClickListener(v -> setSessionPaused(profile.id, !paused));
+            addTop(card, pause, 6);
+            Button restart = button("Restart game session", PANEL_ALT, FG);
+            restart.setOnClickListener(v -> confirmRestartSession(profile));
+            addTop(card, restart, 6);
+        }
         return card;
     }
 
@@ -301,6 +497,15 @@ public final class MainActivity extends Activity {
             return;
         }
         SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
+        int workerCapacity = SessionLanePool.Lane.values().length;
+        if (assignedLane == null
+                && sessionProcessManager.getReservedSessionCount() >= workerCapacity) {
+            refreshSessionCapacityCard();
+            Toast.makeText(this, "All " + workerCapacity
+                    + " live worker slots are occupied. Close a game tab before opening another.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         boolean assignedProcessAlive = assignedLane != null
                 && sessionProcessManager.isProcessAlive(assignedLane);
         if (SessionLeaseToken.shouldWaitForClosingWorker(
@@ -314,6 +519,7 @@ public final class MainActivity extends Activity {
         }
 
         sessionRecoveryStore.markRunning(profile.id);
+        sessionHealthStore.markStarted(profile.id);
         SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
         if (!readySessionSurfaces.contains(profile.id)
                 || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
@@ -400,6 +606,13 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
+                        ProfileSettings profileSettings = ProfileSettings.decode(profile.settingsJson);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, profileSettings.targetFps);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, profileSettings.keepScreenOn);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, profileSettings.buttonOpacity);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, profileSettings.orientation);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, profileSettings.keymap);
                         intent.putExtra(SessionProcessManager.EXTRA_KEEP_ALIVE, true);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id);
                         Bundle surfaceData = new Bundle();
@@ -511,6 +724,7 @@ public final class MainActivity extends Activity {
             sessionSurfaceFrame.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
         }
         applyActiveSurface();
+        refreshSessionCapacityCard();
     }
 
     private void refreshProfileCards() {
@@ -518,11 +732,42 @@ public final class MainActivity extends Activity {
         List<AccountProfile> profiles = accountStore.getAll();
         if (profileCountView != null) profileCountView.setText(String.valueOf(profiles.size()));
         profileCardsContainer.removeAllViews();
-        if (profiles.isEmpty()) {
-            addTop(profileCardsContainer, buildEmptyState(), 0);
-        } else {
+        if (!activeGroupFilter.isEmpty()) {
+            java.util.ArrayList<AccountProfile> filtered = new java.util.ArrayList<>();
             for (AccountProfile profile : profiles) {
-                addTop(profileCardsContainer, buildProfileCard(profile), 10);
+                if (activeGroupFilter.equals(profile.groupName)) filtered.add(profile);
+            }
+            profiles = filtered;
+        }
+        if (profiles.isEmpty()) {
+            TextView empty = text(activeGroupFilter.isEmpty()
+                    ? "No accounts yet." : "No profiles in this group.",
+                    13, MUTED, false);
+            addTop(profileCardsContainer, empty, 4);
+            if (activeGroupFilter.isEmpty()) {
+                addTop(profileCardsContainer, buildEmptyState(), 0);
+            }
+        } else {
+            final int filteredProfileCount = profiles.size();
+            int shown = Math.min(visibleProfileCount, filteredProfileCount);
+            for (int i = 0; i < shown; i++) {
+                addTop(profileCardsContainer, buildProfileCard(profiles.get(i)), 10);
+            }
+            if (shown < filteredProfileCount) {
+                Button more = button("Load 20 more profiles (" + (filteredProfileCount - shown)
+                        + " remaining)", PANEL_ALT, FG);
+                more.setOnClickListener(v -> {
+                    visibleProfileCount = Math.min(filteredProfileCount, visibleProfileCount + 20);
+                    refreshProfileCards();
+                });
+                addTop(profileCardsContainer, more, 12);
+            } else if (visibleProfileCount > 20) {
+                Button collapse = button("Show first 20 profiles", PANEL_ALT, FG);
+                collapse.setOnClickListener(v -> {
+                    visibleProfileCount = 20;
+                    refreshProfileCards();
+                });
+                addTop(profileCardsContainer, collapse, 12);
             }
         }
     }
@@ -565,6 +810,8 @@ public final class MainActivity extends Activity {
 
         attachedSessionSurfaces.remove(profileId);
         sessionRecoveryStore.markStopped(profileId);
+        sessionControlStore.clear(profileId);
+        com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profileId);
         resetSessionSurface(profileId);
 
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
@@ -577,7 +824,7 @@ public final class MainActivity extends Activity {
         sendBroadcast(close);
 
         refreshTabs();
-        if (wasActive) {
+        if (wasActive && !bulkStoppingSessions) {
             AccountProfile fallback = findProfile(tabController.getActiveProfileId());
             if (fallback != null) launchProfile(fallback, false);
         }
@@ -655,9 +902,51 @@ public final class MainActivity extends Activity {
         if (sessionSurfaceFrame == null) return;
         long activeId = tabController.getActiveProfileId();
         for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            entry.getValue().setVisibility(entry.getKey() == activeId
-                    ? View.VISIBLE : View.INVISIBLE);
+            long profileId = entry.getKey();
+            boolean active = profileId == activeId;
+            SurfaceView surface = entry.getValue();
+            surface.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            if (active) surface.requestFocus();
+            dispatchEffectiveProfileSettings(profileId, active);
+            if (attachedSessionSurfaces.contains(profileId)
+                    && sessionControlStore.isPaused(profileId)) {
+                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+                long generation = lane == null ? 0L
+                        : sessionProcessManager.getGeneration(lane, profileId);
+                Intent pause = new Intent(SessionSurfaceProtocol.ACTION_PAUSE_SESSION)
+                        .setPackage(getPackageName())
+                        .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                        .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+                sendBroadcast(pause);
+            }
         }
+    }
+
+    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        AccountProfile profile = findProfile(profileId);
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
+
+        ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
+        int fps = settings.targetFps <= 0 ? 30 : settings.targetFps;
+        if (!foreground) {
+            // A static background frame budget does not reduce the number of open tabs.
+            fps = Math.min(fps, 15);
+        }
+
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
+                        foreground && settings.keepScreenOn)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
+        sendBroadcast(update);
     }
 
     private boolean handleSurfaceMessage(Message message) {
@@ -687,7 +976,14 @@ public final class MainActivity extends Activity {
         }
         com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
         sessionRecoveryStore.markRunning(profileId);
+        sessionHealthStore.markReady(profileId);
+        if (sessionHealthStore.needsRecoveryAcknowledgement(profileId)) {
+            sessionHealthStore.markRecovered(profileId);
+        }
         attachedSessionSurfaces.add(profileId);
+        if (sessionControlStore.isPaused(profileId)) {
+            setSessionPaused(profileId, true);
+        }
         if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
 
         return true;
@@ -707,9 +1003,11 @@ public final class MainActivity extends Activity {
         EditText game = input("Game title");
         game.setText(getString(R.string.default_game_title));
         EditText ign = input("In-game name (optional)");
+        EditText group = input("Group (optional, e.g. Main / Farm)");
         form.addView(account);
         addTop(form, game, 10);
         addTop(form, ign, 10);
+        addTop(form, group, 10);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("New account profile")
@@ -725,11 +1023,447 @@ public final class MainActivity extends Activity {
                         account.setError("Account label and game title are required");
                         return;
                     }
-                    accountStore.add(label, title, ign.getText().toString());
+                    accountStore.add(label, title, ign.getText().toString(), group.getText().toString());
                     dialog.dismiss();
                     refreshProfileCards();
                 }));
         dialog.show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, granted
+                    ? "Notifications enabled. Scheduled reminders will be shown."
+                    : "Notifications denied. Reminders remain scheduled but will not be visible.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showMacroDialog(AccountProfile profile) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
+        boolean live = lane != null && sessionProcessManager.isProcessAlive(lane);
+        boolean recording = com.trg.j2mehub.runtime.MacroStore.isRecording(this, profile.id);
+        String[] actions = live
+                ? (recording
+                    ? new String[]{"Stop recording and save", "Play saved macro", "Stop playback", "Delete saved macro"}
+                    : new String[]{"Record new macro", "Play saved macro", "Stop playback", "Delete saved macro"})
+                : new String[]{"Play saved macro", "Delete saved macro"};
+        new AlertDialog.Builder(this)
+                .setTitle("Macros · " + profile.displayName)
+                .setItems(actions, (dialog, which) -> {
+                    String action = actions[which];
+                    if (action.startsWith("Record")) promptMacroName(profile);
+                    else if (action.startsWith("Stop recording")) stopMacroRecording(profile);
+                    else if (action.equals("Stop playback")) {
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_STOP_PLAYBACK, null);
+                    } else if (action.startsWith("Play")) chooseMacro(profile, false);
+                    else chooseMacro(profile, true);
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void promptMacroName(AccountProfile profile) {
+        EditText name = input("Macro name");
+        new AlertDialog.Builder(this)
+                .setTitle("Record key sequence")
+                .setView(name)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start recording", (dialog, which) -> {
+                    try {
+                        String value = name.getText().toString();
+                        com.trg.j2mehub.runtime.MacroStore.startRecording(this, profile.id, value);
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_START_RECORD, null);
+                        Toast.makeText(this, "Recording started. Play the game normally, then stop recording.",
+                                Toast.LENGTH_LONG).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void stopMacroRecording(AccountProfile profile) {
+        sendMacroCommand(profile.id,
+                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_STOP_RECORD, null);
+        mainHandler.postDelayed(() -> {
+            com.trg.j2mehub.runtime.MacroSequence sequence =
+                    com.trg.j2mehub.runtime.MacroStore.finishRecording(this, profile.id);
+            Toast.makeText(this, sequence.size() + " key events saved in this profile's macro library.",
+                    Toast.LENGTH_LONG).show();
+        }, 250L);
+    }
+
+    private void chooseMacro(AccountProfile profile, boolean delete) {
+        List<String> names = com.trg.j2mehub.runtime.MacroStore.getMacroNames(this, profile.id);
+        if (names.isEmpty()) {
+            Toast.makeText(this, "No saved macros for this profile.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] options = names.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(delete ? "Delete macro" : "Play macro")
+                .setItems(options, (dialog, which) -> {
+                    String name = options[which];
+                    if (delete) {
+                        com.trg.j2mehub.runtime.MacroStore.delete(this, profile.id, name);
+                        Toast.makeText(this, "Macro deleted.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        com.trg.j2mehub.runtime.MacroSequence macro =
+                                com.trg.j2mehub.runtime.MacroStore.load(this, profile.id, name);
+                        if (macro.size() == 0) {
+                            Toast.makeText(this, "This macro has no recorded key events.",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        sendMacroCommand(profile.id,
+                                com.trg.j2mehub.runtime.SessionMacroProtocol.ACTION_PLAY,
+                                macro.encode());
+                        Toast.makeText(this, "Playing " + name + ".", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void sendMacroCommand(long profileId, String action, String sequence) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            Toast.makeText(this, "This profile has no live game session.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent command = new Intent(action)
+                .setPackage(getPackageName())
+                .putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_GENERATION, generation);
+        if (sequence != null) {
+            command.putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_SEQUENCE, sequence);
+        }
+        sendBroadcast(command);
+    }
+
+    private void showScheduleDialog(AccountProfile profile) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        new DatePickerDialog(this, (view, year, month, day) -> {
+            calendar.set(java.util.Calendar.YEAR, year);
+            calendar.set(java.util.Calendar.MONTH, month);
+            calendar.set(java.util.Calendar.DAY_OF_MONTH, day);
+            new TimePickerDialog(this, (timeView, hour, minute) -> {
+                calendar.set(java.util.Calendar.HOUR_OF_DAY, hour);
+                calendar.set(java.util.Calendar.MINUTE, minute);
+                calendar.set(java.util.Calendar.SECOND, 0);
+                calendar.set(java.util.Calendar.MILLISECOND, 0);
+                long when = calendar.getTimeInMillis();
+                try {
+                    com.trg.j2mehub.runtime.ScheduledLaunchScheduler.schedule(
+                            this, profile.id, profile.displayName, when);
+                    boolean notificationsEnabled =
+                            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
+                    if (!notificationsEnabled && Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                                REQUEST_POST_NOTIFICATIONS);
+                    } else if (!notificationsEnabled) {
+                        Toast.makeText(this,
+                                "Reminder scheduled. Enable notifications in Android Settings to see it.",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "Launch reminder scheduled.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    refreshProfileCards();
+                } catch (Exception error) {
+                    Toast.makeText(this, "Unable to schedule: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show();
+                }
+            }, calendar.get(java.util.Calendar.HOUR_OF_DAY),
+                    calendar.get(java.util.Calendar.MINUTE),
+                    android.text.format.DateFormat.is24HourFormat(this)).show();
+        }, calendar.get(java.util.Calendar.YEAR),
+                calendar.get(java.util.Calendar.MONTH),
+                calendar.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void showScheduledReminderDialog(AccountProfile profile) {
+        new AlertDialog.Builder(this)
+                .setTitle("Scheduled reminder")
+                .setItems(new String[]{"Cancel reminder", "Reschedule reminder"}, (dialog, which) -> {
+                    if (which == 0) {
+                        com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
+                        refreshProfileCards();
+                        Toast.makeText(this, "Scheduled reminder cancelled.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
+                        showScheduleDialog(profile);
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void handleScheduledLaunch(Intent intent) {
+        if (intent == null) return;
+        long profileId = intent.getLongExtra("com.trg.j2mehub.SCHEDULED_PROFILE_ID", 0L);
+        if (profileId <= 0L) return;
+        Intent consumed = new Intent(intent);
+        consumed.removeExtra("com.trg.j2mehub.SCHEDULED_PROFILE_ID");
+        setIntent(consumed);
+        AccountProfile profile = findProfile(profileId);
+        if (profile != null) {
+            mainHandler.postDelayed(() -> launchProfile(profile), 300L);
+        } else {
+            Toast.makeText(this, "The scheduled profile no longer exists.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleScheduledLaunch(intent);
+    }
+
+    private void openDiagnosticsExporter() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "j2me-hub-diagnostics.txt");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_DIAGNOSTICS);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for diagnostics export.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openBackupExporter(AccountProfile profile) {
+        if (profile == null || !profile.hasPrivateJarCopy()) {
+            Toast.makeText(this, "Attach a private JAR before exporting a backup.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        backupTargetProfileId = profile.id;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE,
+                profile.displayName.replaceAll("[^A-Za-z0-9._-]", "_") + ".j2mehub.zip");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_PROFILE);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for backup export.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openBackupImporter() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for backup import.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showGroupFilterDialog() {
+        java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
+        for (AccountProfile profile : accountStore.getAll()) {
+            if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+                groups.add(profile.groupName.trim());
+            }
+        }
+        java.util.ArrayList<String> values = new java.util.ArrayList<>();
+        values.add("All profiles");
+        values.addAll(groups);
+        String[] labels = values.toArray(new String[0]);
+        int selected = activeGroupFilter.isEmpty() ? 0 : Math.max(0, values.indexOf(activeGroupFilter));
+        new AlertDialog.Builder(this)
+                .setTitle("Filter account groups")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    activeGroupFilter = which == 0 ? "" : values.get(which);
+                    visibleProfileCount = 20;
+                    refreshProfileCards();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showEditGroupDialog(AccountProfile profile) {
+        EditText group = input("Group name (blank removes group)");
+        group.setText(profile.groupName);
+        new AlertDialog.Builder(this)
+                .setTitle("Set account group")
+                .setView(group)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    accountStore.setGroupName(profile.id, group.getText().toString());
+                    refreshProfileCards();
+                })
+                .show();
+    }
+
+    private void showProfileSettingsDialog(AccountProfile profile) {
+        ProfileSettings current = ProfileSettings.decode(profile.settingsJson);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(6), dp(18), 0);
+        EditText fps = input("Target FPS (0 = engine default)");
+        fps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        fps.setText(String.valueOf(current.targetFps));
+        EditText scale = input("Render scale (0.50 to 1.00)");
+        scale.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        scale.setText(String.valueOf(current.renderScale));
+        EditText opacity = input("Virtual keypad opacity (10 to 100)");
+        opacity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        opacity.setText(String.valueOf(current.buttonOpacity));
+        CheckBox sound = new CheckBox(this);
+        sound.setText(R.string.sound_enabled_saved_preference);
+        sound.setTextColor(FG);
+        sound.setChecked(current.soundEnabled);
+        CheckBox keepAwake = new CheckBox(this);
+        keepAwake.setText(R.string.keep_screen_awake_for_game);
+        keepAwake.setTextColor(FG);
+        keepAwake.setChecked(current.keepScreenOn);
+        EditText orientation = input("Orientation: AUTO, PORTRAIT or LANDSCAPE");
+        orientation.setText(current.orientation);
+        EditText keymap = input("Key remap: AndroidCode=ReplacementCode, e.g. 29=62,22=66");
+        keymap.setText(current.keymap);
+        form.addView(fps);
+        addTop(form, scale, 8);
+        addTop(form, opacity, 8);
+        addTop(form, sound, 4);
+        addTop(form, keepAwake, 2);
+        addTop(form, orientation, 8);
+        addTop(form, keymap, 8);
+        new AlertDialog.Builder(this)
+                .setTitle("Game-specific settings")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    try {
+                        ProfileSettings updated = new ProfileSettings(
+                                Integer.parseInt(fps.getText().toString().trim()),
+                                Float.parseFloat(scale.getText().toString().trim()),
+                                sound.isChecked(), keepAwake.isChecked(),
+                                Integer.parseInt(opacity.getText().toString().trim()),
+                                orientation.getText().toString(),
+                                keymap.getText().toString());
+                        accountStore.setSettingsJson(profile.id, updated.encode());
+                        applyProfileSettings(profile.id, updated);
+                        Toast.makeText(this, "Game settings saved for " + profile.displayName,
+                                Toast.LENGTH_SHORT).show();
+                    } catch (Exception error) {
+                        Toast.makeText(this, "Invalid game setting: " + safeMessage(error),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void confirmRestartSession(AccountProfile profile) {
+        new AlertDialog.Builder(this)
+                .setTitle("Restart game session?")
+                .setMessage("Only this profile's game worker will restart. Its saved profile, JAR and RMS data will be kept.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Restart", (dialog, which) -> restartProfileSession(profile))
+                .show();
+    }
+
+    private void restartProfileSession(AccountProfile profile) {
+        if (profile == null) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            launchProfile(profile, false);
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profile.id);
+        sessionRecoveryStore.markStopped(profile.id);
+        sessionControlStore.clear(profile.id);
+        com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profile.id);
+        attachedSessionSurfaces.remove(profile.id);
+        resetSessionSurface(profile.id);
+
+        Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+        sendBroadcast(close);
+        refreshTabs();
+
+        waitForWorkerExitAndRestart(profile.id, 0);
+    }
+
+    private void waitForWorkerExitAndRestart(long profileId, int attempt) {
+        if (isFinishing() || isDestroyed()) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        boolean alive = lane != null && sessionProcessManager.isProcessAlive(lane);
+        if (!alive) {
+            if (lane != null) sessionProcessManager.release(lane, profileId);
+            AccountProfile profile = findProfile(profileId);
+            if (profile != null) {
+                launchProfile(profile, false);
+            }
+            return;
+        }
+        if (attempt >= 40) {
+            Toast.makeText(this,
+                    "Previous worker is still shutting down. Retry the restart from this profile.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        mainHandler.postDelayed(() -> waitForWorkerExitAndRestart(profileId, attempt + 1), 250L);
+    }
+
+    private void setSessionPaused(long profileId, boolean paused) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            Toast.makeText(this, "This game session is not running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent command = new Intent(paused
+                ? SessionSurfaceProtocol.ACTION_PAUSE_SESSION
+                : SessionSurfaceProtocol.ACTION_RESUME_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+        sendBroadcast(command);
+        sessionControlStore.setPaused(profileId, paused);
+        refreshProfileCards();
+    }
+
+    private void applyProfileSettings(long profileId, ProfileSettings settings) {
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, settings.targetFps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, settings.keepScreenOn)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
+        sendBroadcast(update);
     }
 
     private void openJarPicker(long profileId) {
@@ -754,10 +1488,72 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_PICK_JAR || resultCode != RESULT_OK ||
-                data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_DIAGNOSTICS) {
+            Toast.makeText(this, "Preparing diagnostics report...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    java.io.OutputStream output = getContentResolver().openOutputStream(uri, "w");
+                    if (output == null) throw new java.io.IOException("Selected destination is not writable.");
+                    try (java.io.OutputStream stream = output) {
+                        com.trg.j2mehub.runtime.HubDiagnosticsExporter.write(
+                                getApplicationContext(), accountStore, sessionProcessManager,
+                                stream);
+                    }
+                    mainHandler.post(() -> Toast.makeText(this, "Diagnostics report exported.",
+                            Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Diagnostics export failed: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_PROFILE) {
+            final long profileId = backupTargetProfileId;
+            backupTargetProfileId = -1L;
+            AccountProfile profile = findProfile(profileId);
+            if (profile == null) return;
+            Toast.makeText(this, "Exporting profile, JAR, and game data...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    File sessionRoot = SessionStorageLayout.profileRoot(getFilesDir(), profile.id);
+                    com.trg.j2mehub.data.ProfileBackupManager.exportProfile(
+                            getApplicationContext(), profile, sessionRoot, uri);
+                    mainHandler.post(() -> Toast.makeText(this, "Full profile backup exported.",
+                            Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Backup export failed: " + safeMessage(error), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_BACKUP) {
+            Toast.makeText(this, "Validating and restoring profile backup...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    long restoredId = com.trg.j2mehub.data.ProfileBackupManager.restoreProfile(
+                            getApplicationContext(), accountStore, uri);
+                    mainHandler.post(() -> {
+                        refreshProfileCards();
+                        Toast.makeText(this, "Profile backup restored. Profile ID: "
+                                + restoredId, Toast.LENGTH_LONG).show();
+                    });
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Backup restore failed: " + safeMessage(error), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (requestCode != REQUEST_PICK_JAR) return;
         final long profileId = jarTargetProfileId;
         jarTargetProfileId = -1L;
         try {
@@ -808,7 +1604,10 @@ public final class MainActivity extends Activity {
                         "' from this device? This does not delete the original JAR file.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove", (dialog, which) -> {
+                    com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
                     closeProfileTab(profile.id);
+                    com.trg.j2mehub.runtime.MacroStore.clearProfile(this, profile.id);
+                    sessionHealthStore.clear(profile.id);
                     accountStore.delete(profile.id);
                     refreshProfileCards();
                 })

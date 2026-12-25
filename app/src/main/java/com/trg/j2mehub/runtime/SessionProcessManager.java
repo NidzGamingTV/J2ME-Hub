@@ -20,16 +20,20 @@ public final class SessionProcessManager {
     public static final String ACTION_SESSION_EXITED = "com.trg.j2mehub.SESSION_EXITED";
 
     private static final String PREFS = "session_process_registry_v1";
-    private static final long PENDING_START_GRACE_MS = 20_000L;
+    private static final long PENDING_START_GRACE_MS = 120_000L;
 
     private final Context appContext;
     private final SharedPreferences preferences;
     private final ActivityManager activityManager;
+    private final SessionHealthStore healthStore;
+    private final SessionRecoveryStore recoveryStore;
 
     public SessionProcessManager(Context context) {
         appContext = context.getApplicationContext();
         preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         activityManager = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+        healthStore = new SessionHealthStore(appContext);
+        recoveryStore = new SessionRecoveryStore(appContext);
         reconcile();
     }
 
@@ -75,6 +79,26 @@ public final class SessionProcessManager {
         clearLane(lane);
     }
 
+    public synchronized int getReservedSessionCount() {
+        reconcile();
+        int count = 0;
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) > 0L) count++;
+        }
+        return count;
+    }
+
+    public synchronized int getAvailableSessionSlots() {
+        return Math.max(0, SessionLanePool.Lane.values().length - getReservedSessionCount());
+    }
+
+    public synchronized long getAssignedDurationMillis(SessionLanePool.Lane lane,
+                                                        long profileId) {
+        if (lane == null || profileId <= 0L || getProfile(lane) != profileId) return 0L;
+        long assignedAt = preferences.getLong(timeKey(lane), 0L);
+        return assignedAt <= 0L ? 0L : Math.max(0L, System.currentTimeMillis() - assignedAt);
+    }
+
     public synchronized void reconcile() {
         long now = System.currentTimeMillis();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
@@ -82,7 +106,12 @@ public final class SessionProcessManager {
             if (profileId == 0L || isProcessAlive(lane)) continue;
 
             long assignedAt = preferences.getLong(timeKey(lane), 0L);
-            if (assignedAt == 0L || now - assignedAt > PENDING_START_GRACE_MS) {
+            long lastStart = healthStore.getLastStart(profileId);
+            long pendingSince = Math.max(assignedAt, lastStart);
+            if (pendingSince == 0L || now - pendingSince > PENDING_START_GRACE_MS) {
+                if (recoveryStore.shouldRecover(profileId) && healthStore.wasEverStarted(profileId)) {
+                    healthStore.markCrash(profileId);
+                }
                 clearLane(lane);
             }
         }
@@ -102,10 +131,25 @@ public final class SessionProcessManager {
         String key = profileKey(lane);
         long currentProfileId = prefs.getLong(key, 0L);
         long currentGeneration = prefs.getLong(generationKey(lane), 0L);
-        if (SessionLeaseToken.matches(currentProfileId, profileId,
-                currentGeneration, generation)) {
-            prefs.edit().remove(key).remove(timeKey(lane)).apply();
+        // Reconciliation may already have cleared the now-dead worker's lane.
+        // The persisted generation is retained as a tombstone, so a delayed
+        // clean-exit event can still stop recovery unless a newer worker owns it.
+        boolean reassignedElsewhere = false;
+        for (SessionLanePool.Lane candidate : SessionLanePool.Lane.values()) {
+            if (candidate != lane && prefs.getLong(profileKey(candidate), 0L) == profileId) {
+                reassignedElsewhere = true;
+                break;
+            }
+        }
+        boolean sameLease = currentGeneration > 0L && currentGeneration == generation
+                && (currentProfileId == profileId
+                || (currentProfileId == 0L && !reassignedElsewhere));
+        if (sameLease) {
+            if (currentProfileId == profileId) {
+                prefs.edit().remove(key).remove(timeKey(lane)).apply();
+            }
             SessionRecoveryStore.markStopped(context, profileId);
+            new SessionHealthStore(context).markCleanExit(profileId);
         }
     }
 

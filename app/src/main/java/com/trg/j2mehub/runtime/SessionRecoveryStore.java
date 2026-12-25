@@ -1,5 +1,6 @@
 package com.trg.j2mehub.runtime;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -51,6 +52,7 @@ public final class SessionRecoveryStore {
         return registry;
     }
 
+    @SuppressLint("ApplySharedPref")
     private void writeRegistry(SessionRecoveryRegistry registry) {
         // This small registry is the recovery intent; flush it before a worker
         // launch/close can be followed by an abrupt process termination.

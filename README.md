@@ -1,31 +1,31 @@
 # J2ME Hub
 
-## Current development: Trial 1.3.0 — Dynamic six-session runtime
+## Current feature-suite build: Trial 1.8.2
 
-The previous Trial 1.2.1 build was confirmed working by the user with two games hosted inside one J2ME Hub Recent Apps task. Trial 1.3.0 extends the existing isolated-worker model from two fixed lanes to six dynamically allocated worker slots.
+Trial 1.8.2 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It removes adaptive concurrency limits so all six configured worker slots remain available regardless of RAM, battery-saver, or thermal readings.
 
-- Six independent worker process names and six matching embedded worker Activities are declared by the build overlay.
-- The Hub allocator assigns the next free lane to a profile and reuses that profile's existing lane.
-- All worker Activities remain inside the single Hub task; the Hub MainActivity remains the only launcher/Recent Apps task root.
-- Session state, profile-specific storage, and generation-guarded close/resize/exit IPC are retained.
-- The maximum configured live-session capacity is six. This is a software slot limit, not a guarantee that every device can sustain six active games; memory, game load, and thermal limits determine practical capacity.
-- Trial 1.3.0 uses package suffix `.trial130` and is installed separately from Trial 1.2.1. Keep the working baseline installed.
+### Implemented in this feature suite
 
-The six-session build is a test candidate only until CI and physical-device tests pass. CI passing does not establish six-game device stability, resource/RMS isolation at six sessions, or background continuity.
+- One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
+- Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
+- Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
+- Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
+- Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
+- Safe Game Vault maintenance that removes only unreferenced JAR copies and stale import fragments; it never deletes profile session data.
+- Per-profile key macro recording/playback for Android key events delivered to the worker Activity.
+- Scheduled launch reminders that notify the user and open the Hub when tapped.
+- A diagnostics report for device memory, thermal/battery-saver state, worker slots, per-profile uptime, crash/recovery history, saved profiles and storage use.
 
+### Compatibility and honest limitations
 
-**Trial 1.0 — Standalone Android foundation**  
-Package: `com.trg.j2mehub`
+- Embedded multi-session game hosting requires Android 11 (API 30) or newer. Older Android versions can open the profile/library UI but cannot launch embedded sessions with this architecture.
+- Six is the fixed configured software maximum. Trial 1.8.2 does not automatically lower the available worker count based on RAM, battery saver, or thermal status. This does not guarantee six stable games: Android may still kill worker processes or the Hub under severe memory/thermal pressure, so actual concurrency requires physical-device testing.
+- Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
+- Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
+- The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
+- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_2_NO_ADAPTIVE_SESSION_CAP.md.
 
-J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game account profiles and coordinating multiple game sessions.
-
-## Confirmed product requirements
-
-- 50+ saved account profiles.
-- Hybrid multi-session architecture: saved profiles are unlimited; simultaneous live sessions are bounded by tested device and emulator capacity.
-- Instant tab switching for sessions the engine can safely keep alive.
-- Basic automation target: reconnect, resume, and auto-login only where the game and emulator expose reliable hooks.
-- Modern minimalist dark interface.
+Trial 1.8.2 uses package suffix `.trial182` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 
@@ -62,10 +62,12 @@ J2ME Hub is its own application and codebase. It is not based on J2ME ARMAGEDDON
 
 ## Build
 
-Requirements: JDK 17+, Android SDK Platform 36, Build Tools 36.0.0, and Gradle 9.6.0.
+Requirements: JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0, NDK 29.0.14206865, Python 3, and Gradle 9.6.0.
 
 ```bash
-gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+git submodule update --init --recursive
+python3 tools/prepare_engine_hub_build.py
+gradle --no-daemon :app:testOpenDebugUnitTest :app:lintOpenDebug :app:assembleOpenDebug
 ```
 
 Debug APK: `app/build/outputs/apk/debug/`.

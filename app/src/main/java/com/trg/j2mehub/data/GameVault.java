@@ -28,6 +28,14 @@ public final class GameVault {
         appContext = context.getApplicationContext();
     }
 
+    /** Imports a local archive through the same validation and deduplication path as SAF. */
+    public GameAsset importJarFile(File file) throws IOException {
+        if (file == null || !file.isFile()) {
+            throw new IOException("The backup does not contain a readable game JAR.");
+        }
+        return importJar(Uri.fromFile(file));
+    }
+
     public GameAsset importJar(Uri uri) throws IOException {
         if (uri == null) {
             throw new IOException("No JAR file was selected.");

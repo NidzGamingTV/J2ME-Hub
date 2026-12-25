@@ -13,6 +13,15 @@ public final class SessionSurfaceProtocol {
     public static final String EXTRA_SURFACE_PACKAGE = "com.trg.j2mehub.surface.PACKAGE";
     public static final String ACTION_CLOSE_SESSION = "com.trg.j2mehub.surface.CLOSE_SESSION";
     public static final String ACTION_RESIZE_SESSION = "com.trg.j2mehub.surface.RESIZE_SESSION";
+    public static final String ACTION_PAUSE_SESSION = "com.trg.j2mehub.surface.PAUSE_SESSION";
+    public static final String ACTION_RESUME_SESSION = "com.trg.j2mehub.surface.RESUME_SESSION";
+    public static final String ACTION_APPLY_SETTINGS = "com.trg.j2mehub.surface.APPLY_SETTINGS";
+    public static final String EXTRA_TARGET_FPS = "com.trg.j2mehub.surface.TARGET_FPS";
+    public static final String EXTRA_RENDER_SCALE = "com.trg.j2mehub.surface.RENDER_SCALE";
+    public static final String EXTRA_KEEP_SCREEN_ON = "com.trg.j2mehub.surface.KEEP_SCREEN_ON";
+    public static final String EXTRA_BUTTON_OPACITY = "com.trg.j2mehub.surface.BUTTON_OPACITY";
+    public static final String EXTRA_ORIENTATION = "com.trg.j2mehub.surface.ORIENTATION";
+    public static final String EXTRA_KEYMAP = "com.trg.j2mehub.surface.KEYMAP";
 
     public static final int MSG_SURFACE_READY = 7101;
     public static final int MSG_SURFACE_FAILED = 7102;
