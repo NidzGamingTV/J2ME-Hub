@@ -24,6 +24,8 @@ public final class VaultGameTest {
         assertFalse(new VaultGame(asset(), "KnightAge", "Nidz", "1.0",
                 "../outside", true).isSelectable());
         assertFalse(new VaultGame(asset(), "KnightAge", "Nidz", "1.0",
+                "hub\\outside", true).isSelectable());
+        assertFalse(new VaultGame(asset(), "KnightAge", "Nidz", "1.0",
                 "hub_0123456789abcdef", false).isSelectable());
     }
 
