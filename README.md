@@ -2,7 +2,7 @@
 
 ## Current feature-suite build: Trial 1.8.8
 
-Trial 1.8.8 continues Trial 1.8.7's lazy tab restoration and 32-worker architecture with a compact portrait-first account manager. The first screen is a simple account list with account count, open-tab/worker counters, compact Setup, Memory, Proxy, Add and Delete actions, selection checkboxes for bulk profile removal, and compact per-account Proxy/Open/Close controls, with advanced actions from the account title. Setup opens Game Vault; Memory opens Tools and storage diagnostics. Maximizing a game keeps the horizontal tab strip and game surface, while minimizing returns to the account list without closing workers. The Hub launcher is locked to portrait; each game's own saved orientation preference remains separate.
+Trial 1.8.8 continues Trial 1.8.7's lazy tab restoration and 32-worker architecture with a compact portrait-first account manager. The first screen is a simple account list with account count, open-tab/worker counters, compact Setup, Memory, Proxy, Add and Delete actions, selection checkboxes for bulk profile removal, and compact per-account Proxy/Open/Close controls, with advanced actions from the account title. Only the account list is inflated at cold start; Game Vault and Memory/Tools pages are lazily built on first visit to reduce startup work and memory use. Setup opens Game Vault; Memory opens Tools and storage diagnostics. Maximizing a game keeps the horizontal tab strip and game surface, while minimizing returns to the account list without closing workers. The Hub launcher is locked to portrait; each game's own saved orientation preference remains separate.
 
 ### Implemented in this feature suite
 
