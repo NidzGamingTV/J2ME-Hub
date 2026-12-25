@@ -281,6 +281,16 @@ def patch_runtime() -> None:
     )
     activity = replace_once(
         activity,
+        "\tprivate void setOrientation(int orientation) {",
+        f'''\tprivate void setOrientation(int orientation) {{
+\t\t// The Hub owns orientation for its single task. Embedded workers must
+\t\t// not rotate the account manager or force every open surface to relayout.
+\t\tif (getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) return;
+''',
+        "isolate embedded worker orientation from the Hub task",
+    )
+    activity = replace_once(
+        activity,
         "\t@Override\n\tpublic void onPause() {",
         "\t@Override\n\tprotected void onNewIntent(Intent intent) {\n\t\tsuper.onNewIntent(intent);\n\t\tsetIntent(intent);\n\t\tif (binding != null && intent.hasExtra(\"com.trg.j2mehub.surface.DATA\")) {\n\t\t\tHubSurfaceHost.attach(this, binding.getRoot());\n\t\t}\n\t}\n\n\t@Override\n\tpublic void onPause() {",
         "reattach worker surface on Hub recreation",
@@ -301,28 +311,32 @@ def patch_runtime() -> None:
     activity = replace_once(
         activity,
         "\tpublic void setCurrent(Displayable displayable) {",
-        """\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
-\t\t\tint opacity, String orientation) {
+        f"""\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
+\t\t\tint opacity, String orientation) {{
 \t\tif (microLoader != null) microLoader.setLimitFps(fps <= 0 ? -1 : fps);
-\t\tif (binding != null) {
+\t\tif (binding != null) {{
 \t\t\tfloat safeScale = Math.max(0.5f, Math.min(1.0f, scale));
 \t\t\tbinding.displayableContainer.setScaleX(safeScale);
 \t\t\tbinding.displayableContainer.setScaleY(safeScale);
 \t\t\tbinding.overlayView.setAlpha(Math.max(0.1f, Math.min(1.0f, opacity / 100.0f)));
-\t\t}
+\t\t}}
 \t\tif (keepScreenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 \t\telse getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
-\t\t} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-\t\t} else {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
-\t\t}
-\t}
+\t\t// Profile orientation is retained, but an embedded worker cannot rotate
+\t\t// the shared Hub task or force other sessions to relayout/recreate surfaces.
+\t\tif (!getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) {{
+\t\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+\t\t\t}} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+\t\t\t}} else {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+\t\t\t}}
+\t\t}}
+\t}}
 
-\tpublic void setCurrent(Displayable displayable) {""",
-        "per-profile runtime FPS, scaling, keypad opacity, and orientation settings",
+\tpublic void setCurrent(Displayable displayable) {{""",
+        "per-profile runtime FPS, scaling, opacity, and Hub-safe orientation handling",
     )
     activity = replace_once(
         activity,
