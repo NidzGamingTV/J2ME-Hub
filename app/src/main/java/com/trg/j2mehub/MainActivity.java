@@ -126,6 +126,7 @@ public final class MainActivity extends Activity {
     private final Set<Long> readySessionSurfaces = new HashSet<>();
     private final Set<Long> attachedSessionSurfaces = new HashSet<>();
     private final Map<Long, String> appliedSessionSettings = new HashMap<>();
+    private final Map<Long, Long> sessionSettingsRevisions = new HashMap<>();
     private final Map<Long, AccountProfile> profileCache = new HashMap<>();
     private boolean profileCacheInitialized;
     private long effectiveForegroundProfileId;
@@ -1457,6 +1458,9 @@ public final class MainActivity extends Activity {
                                 com.trg.j2mehub.runtime.SessionRenderPolicy.effectiveTargetFps(
                                         profileSettings.targetFps, foreground));
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION,
+                                sessionSettingsRevisions.containsKey(profile.id)
+                                        ? sessionSettingsRevisions.get(profile.id) : 0L);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                                 foreground && profileSettings.keepScreenOn);
@@ -1682,6 +1686,7 @@ public final class MainActivity extends Activity {
         readySessionSurfaces.remove(profileId);
         pendingSurfaceProfiles.remove(profileId);
         appliedSessionSettings.remove(profileId);
+        sessionSettingsRevisions.remove(profileId);
         if (effectiveForegroundProfileId == profileId) effectiveForegroundProfileId = 0L;
         sessionRecoveryStore.markStopped(profileId);
         sessionControlStore.clear(profileId);
@@ -1875,24 +1880,28 @@ public final class MainActivity extends Activity {
             appliedSessionSettings.remove(profileId);
             return;
         }
-        // A settings broadcast is only meaningful for a worker whose remote
-        // surface is already mounted. Use the persisted lane map directly; do
-        // not reconcile/scan every Android process during an ordinary tab switch.
-        if (!attachedSessionSurfaces.contains(profileId)
-                || !readySessionSurfaces.contains(profileId)) {
-            return;
-        }
-        SessionLanePool.Lane lane = sessionProcessManager.findAssignedLane(profileId);
-        if (lane == null) {
-            appliedSessionSettings.remove(profileId);
-            return;
-        }
 
-        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        // Compute a monotonically increasing revision even when the worker's
+        // display SurfaceView is currently detached. The next launch/reattach
+        // carries this revision so an older delayed background command cannot
+        // release the newly attached foreground host.
+        SessionLanePool.Lane lane = sessionProcessManager.findAssignedLane(profileId);
+        long generation = lane == null ? 0L
+                : sessionProcessManager.getGeneration(lane, profileId);
         String stateKey = com.trg.j2mehub.runtime.SessionRenderPolicy.stateKey(
                 generation, profile.settingsJson, foreground);
         if (!com.trg.j2mehub.runtime.SessionRenderPolicy.shouldDispatch(
                 appliedSessionSettings.get(profileId), stateKey)) {
+            return;
+        }
+
+        long revision = sessionSettingsRevisions.containsKey(profileId)
+                ? sessionSettingsRevisions.get(profileId) + 1L : 1L;
+        sessionSettingsRevisions.put(profileId, revision);
+        appliedSessionSettings.put(profileId, stateKey);
+
+        if (lane == null || !attachedSessionSurfaces.contains(profileId)
+                || !readySessionSurfaces.contains(profileId)) {
             return;
         }
 
@@ -1903,8 +1912,9 @@ public final class MainActivity extends Activity {
                 .setPackage(getPackageName())
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
                 .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
-                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, revision)
                 .putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground)
+                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
                 .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                         foreground && settings.keepScreenOn)
@@ -1912,10 +1922,9 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
         sendBroadcast(update);
-        appliedSessionSettings.put(profileId, stateKey);
     }
 
-    private boolean handleSurfaceMessage(Message message) {
+        private boolean handleSurfaceMessage(Message message) {
         if (message == null) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
         Bundle data = message.getData();
