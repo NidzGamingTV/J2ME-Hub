@@ -165,6 +165,23 @@ def patch_manifest() -> None:
             ANDROID + "exported": "false",
         })
 
+    macro_receiver_name = "com.trg.j2mehub.runtime.MacroCaptureReceiver"
+    macro_receiver = None
+    for existing in app.findall("receiver"):
+        if existing.attrib.get(ANDROID + "name") == macro_receiver_name:
+            macro_receiver = existing
+            break
+    if macro_receiver is None:
+        macro_receiver = ET.SubElement(app, "receiver", {
+            ANDROID + "name": macro_receiver_name,
+            ANDROID + "exported": "false",
+        })
+    if not macro_receiver.findall("intent-filter"):
+        filter_node = ET.SubElement(macro_receiver, "intent-filter")
+        ET.SubElement(filter_node, "action", {
+            ANDROID + "name": "com.trg.j2mehub.macro.KEY_CAPTURED"
+        })
+
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
     # The Hub is the sole task root. Session workers remain process-isolated,
