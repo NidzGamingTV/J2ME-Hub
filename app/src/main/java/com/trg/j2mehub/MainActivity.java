@@ -1814,22 +1814,9 @@ public final class MainActivity extends Activity {
         boolean maximized = tabController.isMaximized();
         long nextForegroundProfileId = maximized ? activeId : 0L;
 
-        // Only update SurfaceView visibility when the state actually changes.
-        // A refresh of the account list must not keep touching every child surface.
-        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            long profileId = entry.getKey();
-            boolean active = maximized && profileId == activeId;
-            SurfaceView surface = entry.getValue();
-            int desiredVisibility = active ? View.VISIBLE : View.INVISIBLE;
-            if (surface.getVisibility() != desiredVisibility) {
-                surface.setVisibility(desiredVisibility);
-            }
-            if (active && !surface.isFocused()) surface.requestFocus();
-        }
-
-        // A tab switch changes the effective render mode for only two workers:
-        // the one leaving the foreground and the one entering it. Do not send
-        // settings or pause broadcasts to every background tab on each refresh.
+        // Apply render budgets before hiding/detaching the previous SurfaceView.
+        // SurfaceHolder.surfaceDestroyed() may fire synchronously from a visibility
+        // change; dispatch first so the background worker still receives its 15 FPS cap.
         long previousForegroundProfileId = effectiveForegroundProfileId;
         if (nextForegroundProfileId != previousForegroundProfileId) {
             effectiveForegroundProfileId = nextForegroundProfileId;
@@ -1841,9 +1828,23 @@ public final class MainActivity extends Activity {
                 dispatchEffectiveProfileSettings(nextForegroundProfileId, true);
             }
         }
+
+        // Only one full-size display surface remains visible. Background workers
+        // continue in their isolated KEEP_ALIVE processes while their display surface
+        // is detached to conserve graphics buffers on low-memory devices.
+        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
+            long profileId = entry.getKey();
+            boolean active = maximized && profileId == activeId;
+            SurfaceView surface = entry.getValue();
+            int desiredVisibility = active ? View.VISIBLE : View.INVISIBLE;
+            if (surface.getVisibility() != desiredVisibility) {
+                surface.setVisibility(desiredVisibility);
+            }
+            if (active && !surface.isFocused()) surface.requestFocus();
+        }
     }
 
-    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
             appliedSessionSettings.remove(profileId);
