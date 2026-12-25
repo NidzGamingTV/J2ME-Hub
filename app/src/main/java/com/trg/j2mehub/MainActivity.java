@@ -226,9 +226,10 @@ public final class MainActivity extends Activity {
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // The four content pages are built once; only the page content changes.
-        // The active game dock remains outside this container and stays visible.
-        pageContainer.addView(buildHomePage(), new FrameLayout.LayoutParams(
+        // Keep the legacy Home page index as a lightweight placeholder. The
+        // portrait-first account manager is the initial screen, so do not build
+        // an unused dashboard hierarchy during cold start on low-memory phones.
+        pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pageContainer.addView(buildProfilesPage(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
