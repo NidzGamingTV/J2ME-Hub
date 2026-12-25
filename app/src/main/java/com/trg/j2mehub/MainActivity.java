@@ -245,7 +245,7 @@ public final class MainActivity extends Activity {
         showPage(PAGE_PROFILES);
     }
 
-        private LinearLayout buildAccountActionBar() {
+    private LinearLayout buildAccountActionBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
@@ -1863,7 +1863,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
             appliedSessionSettings.remove(profileId);
