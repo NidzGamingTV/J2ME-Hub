@@ -125,8 +125,7 @@ public final class MainActivity extends Activity {
     private TextView homeProfilesValue;
     private TextView homeSessionsValue;
     private TextView homeVaultValue;
-    private TextView noActiveSessions;
-    private Button noSessionProfilesButton;
+    private LinearLayout sessionDock;
     private LinearLayout vaultGamesContainer;
     private final Messenger surfaceMessenger = new Messenger(
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
@@ -192,14 +191,22 @@ public final class MainActivity extends Activity {
         header.addView(slots);
         shell.addView(header);
 
+        // Keep the live SurfaceView visible and attached while users navigate.
+        // Hiding a SurfaceView page can trigger surfaceDestroyed on Android.
+        sessionDock = buildPersistentSessionDock();
+        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dockParams.bottomMargin = dp(6);
+        shell.addView(sessionDock, dockParams);
+
         pageContainer = new FrameLayout(this);
         LinearLayout.LayoutParams pageParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // Build once and hide inactive pages. This keeps live SurfaceViews attached
-        // while navigation changes, preventing an open game from being detached.
+        // The four content pages are built once; only the page content changes.
+        // The active game dock remains outside this container and stays visible.
         pageContainer.addView(buildHomePage(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pageContainer.addView(buildProfilesPage(), new FrameLayout.LayoutParams(
@@ -225,6 +232,34 @@ public final class MainActivity extends Activity {
             getOrCreateSessionSurface(tab.getProfileId());
         }
         applyActiveSurface();
+    }
+
+    private View buildPersistentSessionDock() {
+        LinearLayout dock = panel();
+        dock.addView(text("ACTIVE GAME SESSION", 10, GOLD, true));
+        tabStrip = new AccountTabStrip(this);
+        tabStrip.setListener(new AccountTabStrip.Listener() {
+            @Override
+            public void onTabSelected(long profileId) {
+                selectProfileTab(profileId);
+            }
+
+            @Override
+            public void onTabCloseRequested(long profileId) {
+                closeProfileTab(profileId);
+            }
+        });
+        addTop(dock, tabStrip, 7);
+
+        sessionSurfaceFrame = new FrameLayout(this);
+        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
+        sessionSurfaceFrame.setMinimumHeight(dp(220));
+        LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(230));
+        surfaceParams.topMargin = dp(7);
+        dock.addView(sessionSurfaceFrame, surfaceParams);
+        dock.setVisibility(View.GONE);
+        return dock;
     }
 
     private ScrollView createPageScroll() {
@@ -257,45 +292,25 @@ public final class MainActivity extends Activity {
     private View buildHomePage() {
         ScrollView scroll = createPageScroll();
         LinearLayout body = createPageBody(scroll);
-        addTop(body, buildPageHeading("Home", "Your open games and account activity."), 0);
+        addTop(body, buildPageHeading("Home", "Your account and game hub."), 0);
         addTop(body, buildHomeOverviewCard(), 12);
-        addTop(body, text("OPEN GAME TABS", 11, GOLD, true), 18);
 
-        LinearLayout sessionCard = panel();
-        tabStrip = new AccountTabStrip(this);
-        tabStrip.setListener(new AccountTabStrip.Listener() {
-            @Override
-            public void onTabSelected(long profileId) {
-                selectProfileTab(profileId);
-            }
+        LinearLayout quickActions = panel();
+        quickActions.addView(text("QUICK ACTIONS", 10, GOLD, true));
+        Button create = button("Create profile", ACCENT, FG);
+        create.setOnClickListener(v -> showAddProfileDialog());
+        addTop(quickActions, create, 9);
+        Button importJar = button("Import & Convert JAR", PANEL_ALT, FG);
+        importJar.setOnClickListener(v -> openVaultJarPicker());
+        addTop(quickActions, importJar, 7);
+        addTop(body, quickActions, 14);
 
-            @Override
-            public void onTabCloseRequested(long profileId) {
-                closeProfileTab(profileId);
-            }
-        });
-        sessionCard.addView(tabStrip);
-
-        noActiveSessions = text(
-                "No game is open. Open a profile to start a session. Your active games will appear here.",
-                13, MUTED, false);
-        noActiveSessions.setGravity(Gravity.CENTER);
-        noActiveSessions.setPadding(dp(12), dp(20), dp(12), dp(12));
-        noActiveSessions.setLineSpacing(dp(3), 1f);
-        sessionCard.addView(noActiveSessions);
-
-        noSessionProfilesButton = button("Go to Profiles", ACCENT, FG);
-        noSessionProfilesButton.setOnClickListener(v -> showPage(PAGE_PROFILES));
-        addTop(sessionCard, noSessionProfilesButton, 8);
-
-        sessionSurfaceFrame = new FrameLayout(this);
-        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
-        sessionSurfaceFrame.setMinimumHeight(dp(300));
-        LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(330));
-        surfaceParams.topMargin = dp(10);
-        sessionCard.addView(sessionSurfaceFrame, surfaceParams);
-        addTop(body, sessionCard, 8);
+        LinearLayout help = panel();
+        help.addView(text("Simple navigation", 15, FG, true));
+        addTop(help, text(
+                "Use Profiles to manage accounts, Game Vault to prepare and reuse JAR files, and Tools for session controls and diagnostics. Active games stay in the panel above while you move between sections.",
+                12, MUTED, false), 5);
+        addTop(body, help, 10);
         return scroll;
     }
 
@@ -1355,19 +1370,12 @@ public final class MainActivity extends Activity {
         if (tabStrip == null) return;
         List<GameTab> tabs = tabController.getTabs();
         tabStrip.setTabs(tabs, tabController.getActiveProfileId());
-        tabStrip.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
-        if (sessionSurfaceFrame != null) {
-            sessionSurfaceFrame.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
+        if (sessionDock != null) {
+            sessionDock.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
         }
         applyActiveSurface();
         refreshSessionCapacityCard();
         refreshHomeOverview();
-        if (noActiveSessions != null) {
-            noActiveSessions.setVisibility(tabs.isEmpty() ? View.VISIBLE : View.GONE);
-        }
-        if (noSessionProfilesButton != null) {
-            noSessionProfilesButton.setVisibility(tabs.isEmpty() ? View.VISIBLE : View.GONE);
-        }
     }
 
     private void refreshProfileCards() {
