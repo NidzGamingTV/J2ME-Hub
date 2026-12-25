@@ -1447,7 +1447,8 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra("com.trg.j2mehub.GAME_SHA256", profile.jarAssetSha256);
                         ProfileSettings profileSettings = ProfileSettings.decode(profile.settingsJson);
-                        boolean foreground = activateTab && tabController.isMaximized(profile.id);
+                        boolean foreground = tabController.isMaximized(profile.id)
+                                && tabController.getActiveProfileId() == profile.id;
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS,
                                 com.trg.j2mehub.runtime.SessionRenderPolicy.effectiveTargetFps(
                                         profileSettings.targetFps, foreground));
