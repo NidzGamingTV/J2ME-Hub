@@ -44,6 +44,11 @@ public final class SessionHealthStore {
                 .putLong(key(profileId, "last_recovery"), System.currentTimeMillis()).apply();
     }
 
+    public boolean needsRecoveryAcknowledgement(long profileId) {
+        return profileId > 0L
+                && getRecoveryCount(profileId) < getCrashCount(profileId);
+    }
+
     public int getCrashCount(long profileId) {
         return profileId > 0L ? preferences.getInt(key(profileId, "crashes"), 0) : 0;
     }
