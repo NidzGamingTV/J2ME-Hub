@@ -1848,7 +1848,6 @@ public final class MainActivity extends Activity {
             }
             float desiredAlpha = active ? 1f : 0f;
             if (surface.getAlpha() != desiredAlpha) surface.setAlpha(desiredAlpha);
-            surface.setClickable(active);
             surface.setFocusable(active);
             surface.setFocusableInTouchMode(active);
             if (active) {
