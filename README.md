@@ -1,16 +1,16 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.5
+## Current feature-suite build: Trial 1.8.6
 
-Trial 1.8.5 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available, retains searchable/sortable profile management and the central pre-converted Game Vault, and reorganizes the app into four simple sections: Home, Profiles, Game Vault, and Tools. Profile cards now show only the essential account and launch information; less frequently used actions are grouped under Manage profile.
+Trial 1.8.6 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub architecture. It expands the isolated worker pool from six to 32 predeclared Android processes, removes the six-slot UI/capacity messaging, and keeps the Home, Profiles, Game Vault and Tools navigation from Trial 1.8.5. Saved profiles remain unlimited; the app can now host more than six concurrent game sessions while each profile retains its own worker process, configuration and RMS data.
 
 ### Implemented in this feature suite
 
 - Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). A compact active-game dock stays visible above the page content while users move between sections.
 - Compact profile cards put launch first and group advanced actions such as game settings, backups, macros, reminders and removal in one Manage profile menu.
-- One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
+- One Hub launcher task with up to 32 configured isolated J2ME worker processes and embedded game tabs. Each worker is allocated on demand; unused worker processes do not run.
 - Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Workers load the immutable converted Vault directory directly; only profile-specific configuration and RMS/data folders are created under each profile session root. A reusable DEX cache is isolated by profile and Vault-game SHA-256, so one worker does not clear another worker's cache.
-- Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
+- Unlimited saved profile library with a 32-process isolated worker pool. No adaptive RAM, battery-saver, thermal or manual six-session cap is applied. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
 - Search saved profiles by account name, game title, IGN or group. Combine search with the group filter and sort by recently added, account name, game title or group; pagination remains at 20 cards per page.
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
@@ -23,7 +23,7 @@ Trial 1.8.5 continues the cumulative feature suite built on Trial 1.2.1 and the 
 ### Compatibility and honest limitations
 
 - Embedded multi-session game hosting requires Android 11 (API 30) or newer. Older Android versions can open the profile/library UI but cannot launch embedded sessions with this architecture.
-- Six is the fixed configured software maximum. Trial 1.8.2 does not automatically lower the available worker count based on RAM, battery saver, or thermal status. This does not guarantee six stable games: Android may still kill worker processes or the Hub under severe memory/thermal pressure, so actual concurrency requires physical-device testing.
+- Thirty-two is the configured worker-process maximum in Trial 1.8.6; it is an Android manifest/process architecture ceiling, not a promise that a device can sustain 32 games. The app does not automatically lower the pool based on RAM, battery saver or thermal status. Android may still terminate worker processes or the Hub under severe memory/thermal pressure, so practical concurrency must be measured on the target device.
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
 - The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
