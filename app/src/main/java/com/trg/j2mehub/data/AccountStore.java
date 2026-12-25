@@ -121,6 +121,22 @@ public final class AccountStore extends SQLiteOpenHelper {
                 new String[]{String.valueOf(profileId)});
     }
 
+    /** Assigns an existing central Game Vault entry to a profile without copying its JAR. */
+    public int setGameAsset(long profileId, String gameTitle, GameAsset asset) {
+        if (asset == null || gameTitle == null || gameTitle.trim().isEmpty()) {
+            throw new IllegalArgumentException("A converted Vault game is required.");
+        }
+        ContentValues values = new ContentValues();
+        values.put("game_title", AccountProfileRules.normalize(gameTitle));
+        values.putNull("jar_uri");
+        values.put("jar_asset_sha256", asset.sha256);
+        values.put("jar_file_path", asset.filePath);
+        values.put("jar_file_name", asset.fileName);
+        values.put("jar_size_bytes", asset.sizeBytes);
+        return getWritableDatabase().update(TABLE, values, "_id = ?",
+                new String[]{String.valueOf(profileId)});
+    }
+
     /** Kept for backward-compatible external-URI linking. */
     public int setJarUri(long profileId, String uri) {
         ContentValues values = new ContentValues();

@@ -3,13 +3,13 @@ package com.trg.j2mehub.data;
 import android.content.Context;
 
 import java.io.File;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
-/** Reports vault usage and removes only JAR files not referenced by any saved profile. */
+/** Reports storage use and removes only stale partial imports, never valid Vault games. */
 public final class VaultStorageManager {
     private static final String VAULT_DIRECTORY = "game-vault";
+    private static final long TEMP_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
+
     private VaultStorageManager() {}
 
     public static long getVaultBytes(Context context) {
@@ -20,38 +20,37 @@ public final class VaultStorageManager {
         return directoryBytes(new File(context.getFilesDir(), "sessions"));
     }
 
+    /**
+     * Kept under its old name for API compatibility. Valid source JARs remain
+     * first-class Game Vault entries even when no profile currently uses them.
+     */
     public static long cleanupUnusedJars(Context context, List<AccountProfile> profiles) {
         File vault = new File(context.getFilesDir(), VAULT_DIRECTORY);
-        File[] files = vault.listFiles((dir, name) -> name.toLowerCase(java.util.Locale.ROOT)
-                .endsWith(".jar"));
+        if (!vault.isDirectory()) return 0L;
+        long expiredBefore = System.currentTimeMillis() - TEMP_FILE_MAX_AGE_MS;
+        long freed = cleanupPartialFiles(vault, expiredBefore);
+        File metadata = new File(vault, ".metadata");
+        if (metadata.isDirectory()) freed += cleanupPartialFiles(metadata, expiredBefore);
+        File prepared = new File(vault, ".prepared");
+        if (prepared.isDirectory()) freed += cleanupPartialFiles(prepared, expiredBefore);
+        return freed;
+    }
+
+    private static long cleanupPartialFiles(File directory, long expiredBefore) {
+        File[] files = directory.listFiles();
         if (files == null) return 0L;
-
-        Set<String> referenced = new HashSet<>();
-        if (profiles != null) {
-            for (AccountProfile profile : profiles) {
-                if (profile.jarAssetSha256 != null && !profile.jarAssetSha256.trim().isEmpty()) {
-                    referenced.add(profile.jarAssetSha256.toLowerCase(java.util.Locale.ROOT) + ".jar");
-                }
-            }
-        }
-
         long freed = 0L;
         for (File file : files) {
-            if (!referenced.contains(file.getName().toLowerCase(java.util.Locale.ROOT))
-                    && file.isFile()) {
+            if (file.isDirectory()) {
+                freed += cleanupPartialFiles(file, expiredBefore);
+                continue;
+            }
+            String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+            boolean temporary = name.endsWith(".part") || name.endsWith(".tmp")
+                    || name.startsWith("import-");
+            if (temporary && file.lastModified() < expiredBefore) {
                 long length = file.length();
                 if (file.delete()) freed += length;
-            }
-        }
-
-        File[] temporary = vault.listFiles((dir, name) -> name.endsWith(".part"));
-        if (temporary != null) {
-            long expiredBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
-            for (File file : temporary) {
-                if (file.isFile() && file.lastModified() < expiredBefore) {
-                    long length = file.length();
-                    if (file.delete()) freed += length;
-                }
             }
         }
         return freed;
