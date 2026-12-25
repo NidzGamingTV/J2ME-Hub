@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -123,6 +125,7 @@ public final class MainActivity extends Activity {
         sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
         renderScreen();
+        handleScheduledLaunch(getIntent());
     }
 
     @Override
@@ -437,6 +440,9 @@ public final class MainActivity extends Activity {
         Button backup = button("Export full profile backup", PANEL_ALT, FG);
         backup.setOnClickListener(v -> openBackupExporter(profile));
         addTop(card, backup, 6);
+        Button schedule = button("Schedule launch reminder", PANEL_ALT, FG);
+        schedule.setOnClickListener(v -> showScheduleDialog(profile));
+        addTop(card, schedule, 6);
         if (live) {
             Button pause = button(paused ? "Resume session" : "Pause session",
                     paused ? ACCENT : PANEL_ALT, FG);
@@ -1090,6 +1096,59 @@ public final class MainActivity extends Activity {
             command.putExtra(com.trg.j2mehub.runtime.SessionMacroProtocol.EXTRA_SEQUENCE, sequence);
         }
         sendBroadcast(command);
+    }
+
+    private void showScheduleDialog(AccountProfile profile) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        new DatePickerDialog(this, (view, year, month, day) -> {
+            calendar.set(java.util.Calendar.YEAR, year);
+            calendar.set(java.util.Calendar.MONTH, month);
+            calendar.set(java.util.Calendar.DAY_OF_MONTH, day);
+            new TimePickerDialog(this, (timeView, hour, minute) -> {
+                calendar.set(java.util.Calendar.HOUR_OF_DAY, hour);
+                calendar.set(java.util.Calendar.MINUTE, minute);
+                calendar.set(java.util.Calendar.SECOND, 0);
+                calendar.set(java.util.Calendar.MILLISECOND, 0);
+                long when = calendar.getTimeInMillis();
+                try {
+                    com.trg.j2mehub.runtime.ScheduledLaunchScheduler.schedule(
+                            this, profile.id, profile.displayName, when);
+                    boolean notificationsEnabled =
+                            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
+                    Toast.makeText(this, notificationsEnabled
+                                    ? "Launch reminder scheduled."
+                                    : "Reminder scheduled, but Android notifications are disabled.",
+                            Toast.LENGTH_LONG).show();
+                } catch (Exception error) {
+                    Toast.makeText(this, "Unable to schedule: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show();
+                }
+            }, calendar.get(java.util.Calendar.HOUR_OF_DAY),
+                    calendar.get(java.util.Calendar.MINUTE),
+                    android.text.format.DateFormat.is24HourFormat(this)).show();
+        }, calendar.get(java.util.Calendar.YEAR),
+                calendar.get(java.util.Calendar.MONTH),
+                calendar.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void handleScheduledLaunch(Intent intent) {
+        if (intent == null) return;
+        long profileId = intent.getLongExtra("com.trg.j2mehub.SCHEDULED_PROFILE_ID", 0L);
+        if (profileId <= 0L) return;
+        AccountProfile profile = findProfile(profileId);
+        if (profile != null) {
+            mainHandler.postDelayed(() -> launchProfile(profile), 300L);
+        } else {
+            Toast.makeText(this, "The scheduled profile no longer exists.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleScheduledLaunch(intent);
     }
 
     private void openDiagnosticsExporter() {
