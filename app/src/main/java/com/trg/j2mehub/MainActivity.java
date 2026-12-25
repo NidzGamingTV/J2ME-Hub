@@ -1903,6 +1903,7 @@ public final class MainActivity extends Activity {
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
                 .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
                 .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground)
                 .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                         foreground && settings.keepScreenOn)
