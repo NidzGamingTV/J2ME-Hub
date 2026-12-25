@@ -82,7 +82,7 @@ def patch_gradle() -> None:
         '            applicationIdSuffix = ".trial189"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.8", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.9", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -217,7 +217,7 @@ def patch_manifest() -> None:
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
     if hub.attrib.get(ANDROID + "screenOrientation") != "portrait":
-        raise RuntimeError("Trial 1.8.8 Hub launcher must stay portrait.")
+        raise RuntimeError("Trial 1.8.9 Hub launcher must stay portrait.")
 
     launcher_count = 0
     for activity in checked_app.findall("activity"):
