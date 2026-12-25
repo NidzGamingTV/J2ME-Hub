@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Isolate each commit so a wedged older Gradle run cannot hold the latest
-  # portrait test build behind the same PR-level concurrency lock.
-  group: android-ci-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  # Keep only the newest build for a PR/ref. A new commit cancels a stale
+  # build for the same change instead of leaving multiple Gradle jobs queued.
+  group: android-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
