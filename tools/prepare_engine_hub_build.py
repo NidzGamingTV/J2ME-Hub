@@ -216,6 +216,8 @@ def patch_manifest() -> None:
     hub = activities.get("com.trg.j2mehub.MainActivity")
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
+    if hub.attrib.get(ANDROID + "screenOrientation") != "portrait":
+        raise RuntimeError("Trial 1.8.8 Hub launcher must stay portrait.")
 
     launcher_count = 0
     for activity in checked_app.findall("activity"):
