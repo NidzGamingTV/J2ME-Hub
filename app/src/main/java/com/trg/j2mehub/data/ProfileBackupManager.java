@@ -5,6 +5,7 @@ import android.content.Context;
 import android.net.Uri;
 
 import com.trg.j2mehub.runtime.SessionStorageLayout;
+import com.trg.j2mehub.runtime.MacroStore;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Properties;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -54,6 +56,15 @@ public final class ProfileBackupManager {
 
             zip.putNextEntry(new ZipEntry("profile.properties"));
             metadata.store(zip, "J2ME Hub profile backup");
+            zip.closeEntry();
+
+            Properties macros = new Properties();
+            for (Map.Entry<String, String> entry
+                    : MacroStore.exportProfile(context, profile.id).entrySet()) {
+                macros.setProperty(entry.getKey(), entry.getValue());
+            }
+            zip.putNextEntry(new ZipEntry("macros.properties"));
+            macros.store(zip, "J2ME Hub profile macros");
             zip.closeEntry();
 
             addFile(zip, new File(profile.jarFilePath), "game.jar");
@@ -116,6 +127,19 @@ public final class ProfileBackupManager {
             store.setJarAsset(newProfileId, null, asset);
             store.setSettingsJson(newProfileId, settings);
 
+            File macroFile = new File(staging, "macros.properties");
+            if (macroFile.isFile()) {
+                Properties macroProperties = new Properties();
+                try (InputStream input = new BufferedInputStream(new FileInputStream(macroFile))) {
+                    macroProperties.load(input);
+                }
+                java.util.LinkedHashMap<String, String> macros = new java.util.LinkedHashMap<>();
+                for (String name : macroProperties.stringPropertyNames()) {
+                    macros.put(name, macroProperties.getProperty(name, ""));
+                }
+                MacroStore.importProfile(context, newProfileId, macros);
+            }
+
             File sessionData = new File(staging, "session");
             if (sessionData.isDirectory()) {
                 File target = SessionStorageLayout.ensureProfileRoot(context.getFilesDir(), newProfileId);
@@ -140,7 +164,7 @@ public final class ProfileBackupManager {
                 || normalized.contains("/..") || normalized.contains(":")) {
             return false;
         }
-        return normalized.equals("profile.properties") || normalized.equals("game.jar")
+        return normalized.equals("profile.properties") || normalized.equals("macros.properties") || normalized.equals("game.jar")
                 || normalized.equals("session") || normalized.startsWith("session/");
     }
 
