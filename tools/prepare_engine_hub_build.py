@@ -59,11 +59,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 19", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 20", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.8"',
+        '        versionName = "0.8.0-trial1.8.9"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,7 +79,7 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial188"',
+        '            applicationIdSuffix = ".trial189"',
         "side-by-side debug application ID",
     )
     text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.8", null)')
