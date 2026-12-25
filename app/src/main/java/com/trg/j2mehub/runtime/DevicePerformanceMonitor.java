@@ -18,8 +18,7 @@ public final class DevicePerformanceMonitor {
         ActivityManager manager = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         if (manager != null) manager.getMemoryInfo(memory);
-        boolean lowRam = Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT
-                && manager != null && manager.isLowRamDevice();
+        boolean lowRam = manager != null && manager.isLowRamDevice();
         int heapMb = manager == null ? 128 : manager.getMemoryClass();
         PowerManager power = (PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
         boolean powerSave = power != null && power.isPowerSaveMode();
