@@ -129,6 +129,7 @@ public final class MainActivity extends Activity {
     private final Map<Long, AccountProfile> profileCache = new HashMap<>();
     private boolean profileCacheInitialized;
     private long effectiveForegroundProfileId;
+    private long visibleSurfaceProfileId;
     private AccountTabStrip tabStrip;
     private SurfaceView sessionSurface;
     private FrameLayout sessionSurfaceFrame;
@@ -1750,6 +1751,7 @@ public final class MainActivity extends Activity {
         SurfaceView old = sessionSurfaces.remove(profileId);
         readySessionSurfaces.remove(profileId);
         appliedSessionSettings.remove(profileId);
+        if (visibleSurfaceProfileId == profileId) visibleSurfaceProfileId = 0L;
         if (old != null && sessionSurfaceFrame != null) {
             // Detaching this SurfaceView removes its child surface from the Hub
             // hierarchy on API 30-35, where clearChildSurfacePackage is not public.
@@ -1826,8 +1828,8 @@ public final class MainActivity extends Activity {
         long nextForegroundProfileId = maximized ? activeId : 0L;
 
         // Apply render budgets before hiding/detaching the previous SurfaceView.
-        // SurfaceHolder.surfaceDestroyed() may fire synchronously from a visibility
-        // change; dispatch first so the background worker still receives its 15 FPS cap.
+        // SurfaceHolder.surfaceDestroyed() may fire synchronously from visibility
+        // changes, so the previous worker must receive its 15 FPS cap first.
         long previousForegroundProfileId = effectiveForegroundProfileId;
         if (nextForegroundProfileId != previousForegroundProfileId) {
             effectiveForegroundProfileId = nextForegroundProfileId;
@@ -1840,30 +1842,33 @@ public final class MainActivity extends Activity {
             }
         }
 
-        // Only one full-size display surface remains visible. Background workers
-        // continue in their isolated KEEP_ALIVE processes while their display surface
-        // is detached to conserve graphics buffers on low-memory devices.
-        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            long profileId = entry.getKey();
-            boolean active = maximized && profileId == activeId;
-            SurfaceView surface = entry.getValue();
-            int desiredVisibility = active ? View.VISIBLE : View.INVISIBLE;
-            if (surface.getVisibility() != desiredVisibility) {
-                if (!active && surface.getVisibility() == View.VISIBLE) {
-                    // Invalidate the host token state before SurfaceView visibility
-                    // destroys its display surface. The worker process remains alive,
-                    // but the next selection must send a fresh host token.
-                    attachedSessionSurfaces.remove(profileId);
-                    readySessionSurfaces.remove(profileId);
-                    appliedSessionSettings.remove(profileId);
-                }
-                surface.setVisibility(desiredVisibility);
+        // Only the old and new selected surfaces need a visibility update.
+        // Avoid walking every previously opened tab on the UI thread.
+        if (visibleSurfaceProfileId != nextForegroundProfileId) {
+            long previousSurfaceId = visibleSurfaceProfileId;
+            SurfaceView previousSurface = sessionSurfaces.get(previousSurfaceId);
+            if (previousSurface != null
+                    && previousSurface.getVisibility() != View.INVISIBLE) {
+                attachedSessionSurfaces.remove(previousSurfaceId);
+                readySessionSurfaces.remove(previousSurfaceId);
+                appliedSessionSettings.remove(previousSurfaceId);
+                previousSurface.setVisibility(View.INVISIBLE);
             }
-            if (active && !surface.isFocused()) surface.requestFocus();
+            visibleSurfaceProfileId = nextForegroundProfileId;
+        }
+
+        if (nextForegroundProfileId > 0L) {
+            SurfaceView activeSurface = sessionSurfaces.get(nextForegroundProfileId);
+            if (activeSurface != null) {
+                if (activeSurface.getVisibility() != View.VISIBLE) {
+                    activeSurface.setVisibility(View.VISIBLE);
+                }
+                if (!activeSurface.isFocused()) activeSurface.requestFocus();
+            }
         }
     }
 
-    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
             appliedSessionSettings.remove(profileId);
