@@ -99,6 +99,8 @@ public final class MainActivity extends Activity {
     private TextView storageSummary;
     private TextView vaultSummary;
     private AlertDialog vaultImportProgress;
+    private LinearLayout headerBar;
+    private Button sessionModeButton;
     private String activeGroupFilter = "";
     private String profileSearchQuery = "";
     private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
@@ -107,6 +109,7 @@ public final class MainActivity extends Activity {
     private int visibleProfileCount = 20;
     private boolean bulkStoppingSessions;
     private final Set<Long> launchesInProgress = new HashSet<>();
+    private final Set<Long> pendingSurfaceProfiles = new HashSet<>();
     private final ExecutorService importExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final GameTabController tabController = new GameTabController();
@@ -153,7 +156,6 @@ public final class MainActivity extends Activity {
         applyActiveSurface();
         refreshSessionCapacityCard();
         refreshGameVaultCard();
-        recoverOpenSessions();
     }
 
 
@@ -175,6 +177,7 @@ public final class MainActivity extends Activity {
         shell.setBackgroundColor(BG);
 
         LinearLayout header = new LinearLayout(this);
+        headerBar = header;
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), dp(4), dp(4), dp(8));
         LinearLayout brand = new LinearLayout(this);
@@ -228,15 +231,32 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
         refreshGameVaultCard();
         refreshSessionCapacityCard();
-        for (GameTab tab : tabController.getTabs()) {
-            getOrCreateSessionSurface(tab.getProfileId());
-        }
+        // Restored tabs are metadata only. Their game workers and surfaces are
+        // resumed lazily when the user opens a tab, avoiding cold-start ANRs.
+        applyGamePresentation();
         applyActiveSurface();
     }
 
     private LinearLayout buildPersistentSessionDock() {
         LinearLayout dock = panel();
-        dock.addView(text("ACTIVE GAME SESSION", 10, GOLD, true));
+
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = text("OPEN GAME TABS", 10, GOLD, true);
+        toolbar.addView(label, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sessionModeButton = button("MAXIMIZE", PANEL_ALT, FG);
+        sessionModeButton.setOnClickListener(v -> {
+            if (tabController.isMaximized()) {
+                minimizeActiveTab();
+            } else {
+                resumeSelectedSession();
+            }
+        });
+        toolbar.addView(sessionModeButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+        dock.addView(toolbar);
+
         tabStrip = new AccountTabStrip(this);
         tabStrip.setListener(new AccountTabStrip.Listener() {
             @Override
@@ -249,20 +269,20 @@ public final class MainActivity extends Activity {
                 closeProfileTab(profileId);
             }
         });
-        addTop(dock, tabStrip, 7);
+        addTop(dock, tabStrip, 5);
 
         sessionSurfaceFrame = new FrameLayout(this);
         sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
-        sessionSurfaceFrame.setMinimumHeight(dp(220));
         LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(230));
-        surfaceParams.topMargin = dp(7);
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        surfaceParams.topMargin = dp(5);
         dock.addView(sessionSurfaceFrame, surfaceParams);
+        sessionSurfaceFrame.setVisibility(View.GONE);
         dock.setVisibility(View.GONE);
         return dock;
     }
 
-    private ScrollView createPageScroll() {
+        private ScrollView createPageScroll() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -788,12 +808,9 @@ public final class MainActivity extends Activity {
                 10, MUTED, false);
         compatibility.setLineSpacing(dp(2), 1f);
         addTop(card, compatibility, 4);
-        Button resumeAll = button("Resume all recoverable sessions", PANEL_ALT, FG);
-        resumeAll.setOnClickListener(v -> {
-            recoverOpenSessions();
-            Toast.makeText(this, "Session recovery requested.", Toast.LENGTH_SHORT).show();
-        });
-        addTop(card, resumeAll, 6);
+        Button resumeSelected = button("Resume selected game tab", PANEL_ALT, FG);
+        resumeSelected.setOnClickListener(v -> resumeSelectedSession());
+        addTop(card, resumeSelected, 6);
         Button emergency = button("Emergency stop all sessions", Color.rgb(75, 31, 38),
                 Color.rgb(255, 214, 216));
         emergency.setOnClickListener(v -> confirmEmergencyStop());
@@ -1117,6 +1134,11 @@ public final class MainActivity extends Activity {
         launchProfile(profile, true);
     }
 
+    /**
+     * Starts or reattaches exactly one selected session. Saved tabs are not
+     * started during Hub cold start; the first explicit tab selection creates
+     * its SurfaceView and queues its worker preparation.
+     */
     private void launchProfile(AccountProfile profile, boolean activateTab) {
         if (profile == null) return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -1131,76 +1153,65 @@ public final class MainActivity extends Activity {
             if (!activateTab && previousActiveId > 0L) {
                 tabController.select(previousActiveId);
             }
-            persistTabState();
-            refreshTabs();
-        } else if (activateTab) {
-            tabController.select(profile.id);
-            persistTabState();
-            refreshTabs();
         }
-        if (activateTab) showPage(PAGE_HOME);
+        if (activateTab) {
+            tabController.maximize(profile.id);
+            showPage(PAGE_HOME);
+        }
+        persistTabState();
+        refreshTabs();
+
         if (!profile.hasPrivateJarCopy()) {
             sessionRecoveryStore.markStopped(profile.id);
             Toast.makeText(this, "Select a converted game from Game Vault before launching this profile.",
                     Toast.LENGTH_LONG).show();
             return;
         }
-        SessionLanePool.Lane assignedLane = sessionProcessManager.findLane(profile.id);
-        int workerCapacity = SessionLanePool.Lane.values().length;
-        if (assignedLane == null
-                && sessionProcessManager.getReservedSessionCount() >= workerCapacity) {
-            refreshSessionCapacityCard();
-            Toast.makeText(this, "No free isolated game worker is available. Close a session and try again.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        boolean assignedProcessAlive = assignedLane != null
-                && sessionProcessManager.isProcessAlive(assignedLane);
+
+        SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
+        boolean existingProcessAlive = existingLane != null
+                && sessionProcessManager.isProcessAlive(existingLane);
         if (SessionLeaseToken.shouldWaitForClosingWorker(
-                assignedLane == null ? 0L : profile.id,
+                existingLane == null ? 0L : profile.id,
                 profile.id,
-                assignedProcessAlive,
+                existingProcessAlive,
                 sessionRecoveryStore.shouldRecover(profile.id))) {
             Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
                     Toast.LENGTH_SHORT).show();
             return;
         }
-
-        sessionRecoveryStore.markRunning(profile.id);
-        sessionHealthStore.markStarted(profile.id);
-        SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
-        if (!readySessionSurfaces.contains(profile.id)
-                || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
-            Toast.makeText(this, "Preparing the Hub game surface...",
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        synchronized (launchesInProgress) {
-            if (launchesInProgress.contains(profile.id)) return;
-        }
-
-        SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
-        boolean existingProcessAlive = existingLane != null
-                && sessionProcessManager.isProcessAlive(existingLane);
-        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)) {
+        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)
+                && readySessionSurfaces.contains(profile.id)) {
             applyActiveSurface();
             return;
         }
         if (existingLane != null && !existingProcessAlive) {
             attachedSessionSurfaces.remove(profile.id);
             sessionProcessManager.release(existingLane, profile.id);
-            resetSessionSurface(profile.id);
-            getOrCreateSessionSurface(profile.id);
+            existingLane = null;
+        }
+
+        final SurfaceView profileSurface;
+        try {
+            profileSurface = getOrCreateSessionSurface(profile.id);
+        } catch (Exception error) {
+            Toast.makeText(this, "Unable to prepare the game surface: " + safeMessage(error),
+                    Toast.LENGTH_LONG).show();
             return;
         }
 
         synchronized (launchesInProgress) {
-            if (!launchesInProgress.add(profile.id)) {
-                Toast.makeText(this, "This profile is already being prepared.",
-                        Toast.LENGTH_SHORT).show();
+            if (launchesInProgress.contains(profile.id)) return;
+            if (!readySessionSurfaces.contains(profile.id)
+                    || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
+                if (pendingSurfaceProfiles.add(profile.id)) {
+                    Toast.makeText(this, "Preparing the selected game surface...",
+                            Toast.LENGTH_SHORT).show();
+                }
                 return;
             }
+            pendingSurfaceProfiles.remove(profile.id);
+            if (!launchesInProgress.add(profile.id)) return;
         }
 
         final SessionLanePool.Lane previousLane = existingLane;
@@ -1210,8 +1221,8 @@ public final class MainActivity extends Activity {
         try {
             lane = sessionProcessManager.acquire(profile.id);
         } catch (Exception error) {
-            sessionRecoveryStore.markStopped(profile.id);
             synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+            sessionRecoveryStore.markStopped(profile.id);
             Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
             return;
         }
@@ -1228,6 +1239,8 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        sessionRecoveryStore.markRunning(profile.id);
+        sessionHealthStore.markStarted(profile.id);
         Toast.makeText(this, "Preparing " + profile.displayName + " in " + lane.name() + " lane...",
                 Toast.LENGTH_SHORT).show();
 
@@ -1298,7 +1311,9 @@ public final class MainActivity extends Activity {
                     sessionRecoveryStore.markStopped(profile.id);
                 }
                 mainHandler.post(() -> {
-                    synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
+                    synchronized (launchesInProgress) {
+                        launchesInProgress.remove(profile.id);
+                    }
                     if (!isFinishing()) {
                         Toast.makeText(this, "Game preparation failed: " + safeMessage(error),
                                 Toast.LENGTH_LONG).show();
@@ -1308,30 +1323,29 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void recoverOpenSessions() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                || sessionRecoveryStore == null || accountStore == null) return;
-
-        for (Long profileId : sessionRecoveryStore.getRecoverableProfiles()) {
-            AccountProfile profile = findProfile(profileId);
-            if (profile == null || !profile.hasPrivateJarCopy()) {
-                sessionRecoveryStore.markStopped(profileId);
-                continue;
-            }
-            if (!tabController.isOpen(profileId)) {
-                tabController.open(profile.id, profile.displayName);
-                persistTabState();
-                refreshTabs();
-            }
-
-            SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-            boolean processAlive = lane != null && sessionProcessManager.isProcessAlive(lane);
-            if (processAlive && attachedSessionSurfaces.contains(profileId)) continue;
-            launchProfile(profile, false);
+    private void resumeSelectedSession() {
+        long selectedId = tabController.getActiveProfileId();
+        if (selectedId <= 0L) {
+            Toast.makeText(this, "Open a game tab first.", Toast.LENGTH_SHORT).show();
+            return;
         }
+        AccountProfile profile = findProfile(selectedId);
+        if (profile == null) {
+            closeProfileTab(selectedId);
+            return;
+        }
+        launchProfile(profile, true);
     }
 
-    private void restoreTabState() {
+    private void minimizeActiveTab() {
+        if (!tabController.isMaximized()) return;
+        tabController.minimize();
+        persistTabState();
+        applyGamePresentation();
+        applyActiveSurface();
+    }
+
+        private void restoreTabState() {
         android.content.SharedPreferences prefs =
                 getSharedPreferences(TAB_PREFS, MODE_PRIVATE);
         String encoded = prefs.getString(TAB_LIST_KEY, "[]");
@@ -1373,9 +1387,7 @@ public final class MainActivity extends Activity {
         if (tabStrip == null) return;
         List<GameTab> tabs = tabController.getTabs();
         tabStrip.setTabs(tabs, tabController.getActiveProfileId());
-        if (sessionDock != null) {
-            sessionDock.setVisibility(tabs.isEmpty() ? View.GONE : View.VISIBLE);
-        }
+        applyGamePresentation();
         applyActiveSurface();
         refreshSessionCapacityCard();
         refreshHomeOverview();
@@ -1441,28 +1453,25 @@ public final class MainActivity extends Activity {
     }
 
     private void selectProfileTab(long profileId) {
-        if (!tabController.select(profileId)) return;
+        if (!tabController.maximize(profileId)) return;
         persistTabState();
+        showPage(PAGE_HOME);
         refreshTabs();
         AccountProfile profile = findProfile(profileId);
-        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-        boolean running = lane != null && sessionProcessManager.isProcessAlive(lane);
         if (profile == null) {
             closeProfileTab(profileId);
-        } else if (running && readySessionSurfaces.contains(profileId)
-                && attachedSessionSurfaces.contains(profileId)) {
-            applyActiveSurface();
         } else {
-            launchProfile(profile);
+            launchProfile(profile, true);
         }
     }
 
-    private void closeProfileTab(long profileId) {
-        boolean wasActive = tabController.getActiveProfileId() == profileId;
+        private void closeProfileTab(long profileId) {
         if (!tabController.close(profileId)) return;
         persistTabState();
 
         attachedSessionSurfaces.remove(profileId);
+        readySessionSurfaces.remove(profileId);
+        pendingSurfaceProfiles.remove(profileId);
         sessionRecoveryStore.markStopped(profileId);
         sessionControlStore.clear(profileId);
         com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profileId);
@@ -1478,13 +1487,9 @@ public final class MainActivity extends Activity {
         sendBroadcast(close);
 
         refreshTabs();
-        if (wasActive && !bulkStoppingSessions) {
-            AccountProfile fallback = findProfile(tabController.getActiveProfileId());
-            if (fallback != null) launchProfile(fallback, false);
-        }
     }
 
-    private SurfaceView getOrCreateSessionSurface(long profileId) {
+        private SurfaceView getOrCreateSessionSurface(long profileId) {
         SurfaceView existing = sessionSurfaces.get(profileId);
         if (existing != null) return existing;
         if (sessionSurfaceFrame == null) throw new IllegalStateException("Hub surface is not ready.");
@@ -1495,7 +1500,7 @@ public final class MainActivity extends Activity {
         view.setZOrderOnTop(true);
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
-        view.setVisibility(profileId == tabController.getActiveProfileId()
+        view.setVisibility(tabController.isMaximized(profileId)
                 ? View.VISIBLE : View.INVISIBLE);
         sessionSurfaces.put(profileId, view);
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
@@ -1509,8 +1514,12 @@ public final class MainActivity extends Activity {
                 if (width > 0 && height > 0) {
                     readySessionSurfaces.add(profileId);
                     notifySessionResize(profileId, width, height);
-                    if (!attachedSessionSurfaces.contains(profileId)
-                            && sessionRecoveryStore.shouldRecover(profileId)) {
+                    boolean shouldStart;
+                    synchronized (launchesInProgress) {
+                        shouldStart = pendingSurfaceProfiles.remove(profileId);
+                    }
+                    if (shouldStart && tabController.isMaximized(profileId)
+                            && !attachedSessionSurfaces.contains(profileId)) {
                         AccountProfile profile = findProfile(profileId);
                         if (profile != null) launchProfile(profile, false);
                     }
@@ -1520,6 +1529,7 @@ public final class MainActivity extends Activity {
             @Override
             public void surfaceDestroyed(SurfaceHolder holder) {
                 readySessionSurfaces.remove(profileId);
+                attachedSessionSurfaces.remove(profileId);
             }
         });
         sessionSurfaceFrame.addView(view, new FrameLayout.LayoutParams(
@@ -1552,12 +1562,50 @@ public final class MainActivity extends Activity {
         sendBroadcast(resize);
     }
 
+    private void applyGamePresentation() {
+        if (sessionDock == null) return;
+        boolean hasTabs = tabController.size() > 0;
+        boolean maximized = tabController.isMaximized();
+        sessionDock.setVisibility(hasTabs ? View.VISIBLE : View.GONE);
+        if (headerBar != null) headerBar.setVisibility(maximized ? View.GONE : View.VISIBLE);
+        if (pageContainer != null) pageContainer.setVisibility(maximized ? View.GONE : View.VISIBLE);
+        if (bottomNavigation != null) {
+            bottomNavigation.setVisibility(maximized ? View.GONE : View.VISIBLE);
+        }
+        if (sessionModeButton != null) {
+            sessionModeButton.setText(maximized ? "MINIMIZE" : "MAXIMIZE");
+            sessionModeButton.setContentDescription(
+                    maximized ? "Minimize the current game tab" : "Maximize the selected game tab");
+        }
+
+        ViewGroup.LayoutParams dockRaw = sessionDock.getLayoutParams();
+        if (dockRaw instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams dockParams = (LinearLayout.LayoutParams) dockRaw;
+            dockParams.height = maximized ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+            dockParams.weight = maximized ? 1f : 0f;
+            dockParams.bottomMargin = maximized ? 0 : dp(6);
+            sessionDock.setLayoutParams(dockParams);
+        }
+        if (sessionSurfaceFrame != null) {
+            sessionSurfaceFrame.setVisibility(maximized ? View.VISIBLE : View.GONE);
+            ViewGroup.LayoutParams surfaceRaw = sessionSurfaceFrame.getLayoutParams();
+            if (surfaceRaw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams surfaceParams = (LinearLayout.LayoutParams) surfaceRaw;
+                surfaceParams.height = 0;
+                surfaceParams.weight = maximized ? 1f : 0f;
+                surfaceParams.topMargin = maximized ? dp(5) : 0;
+                sessionSurfaceFrame.setLayoutParams(surfaceParams);
+            }
+        }
+    }
+
     private void applyActiveSurface() {
         if (sessionSurfaceFrame == null) return;
         long activeId = tabController.getActiveProfileId();
+        boolean maximized = tabController.isMaximized();
         for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
             long profileId = entry.getKey();
-            boolean active = profileId == activeId;
+            boolean active = maximized && profileId == activeId;
             SurfaceView surface = entry.getValue();
             surface.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
             if (active) surface.requestFocus();
@@ -1576,7 +1624,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
         if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
@@ -2064,6 +2112,10 @@ public final class MainActivity extends Activity {
 
     private void restartProfileSession(AccountProfile profile) {
         if (profile == null) return;
+        tabController.maximize(profile.id);
+        persistTabState();
+        showPage(PAGE_HOME);
+        refreshTabs();
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
             launchProfile(profile, false);
@@ -2094,7 +2146,7 @@ public final class MainActivity extends Activity {
             if (lane != null) sessionProcessManager.release(lane, profileId);
             AccountProfile profile = findProfile(profileId);
             if (profile != null) {
-                launchProfile(profile, false);
+                launchProfile(profile, true);
             }
             return;
         }
