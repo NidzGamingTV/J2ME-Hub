@@ -146,4 +146,74 @@ public final class GameTabControllerTest {
         assertNull(controller.getActiveTab());
         assertNotNull(GameTabController.restore(null));
     }
+
+    @Test
+    public void openingTabsDoesNotAutomaticallyMaximizeAnyGame() {
+        GameTabController controller = new GameTabController();
+        controller.open(10L, "One");
+        controller.open(20L, "Two");
+
+        assertFalse(controller.isMaximized());
+        assertEquals(0L, controller.getMaximizedProfileId());
+        assertEquals(20L, controller.getActiveProfileId());
+    }
+
+    @Test
+    public void maximizingOneTabSelectsItAndMinimizingKeepsTheTabOpen() {
+        GameTabController controller = new GameTabController();
+        controller.open(10L, "One");
+        controller.open(20L, "Two");
+
+        assertTrue(controller.maximize(10L));
+        assertEquals(10L, controller.getActiveProfileId());
+        assertTrue(controller.isMaximized(10L));
+        assertFalse(controller.isMaximized(20L));
+
+        controller.minimize();
+        assertFalse(controller.isMaximized());
+        assertTrue(controller.isOpen(10L));
+        assertTrue(controller.isOpen(20L));
+        assertEquals(10L, controller.getActiveProfileId());
+    }
+
+    @Test
+    public void cannotMaximizeAProfileThatIsNotAnOpenTab() {
+        GameTabController controller = new GameTabController();
+        controller.open(10L, "One");
+
+        assertFalse(controller.maximize(99L));
+        assertFalse(controller.isMaximized());
+        assertEquals(10L, controller.getActiveProfileId());
+    }
+
+    @Test
+    public void closingMaximizedTabReturnsToMinimizedHubState() {
+        GameTabController controller = new GameTabController();
+        controller.open(10L, "One");
+        controller.open(20L, "Two");
+        controller.maximize(20L);
+
+        assertTrue(controller.close(20L));
+        assertFalse(controller.isMaximized());
+        assertEquals(10L, controller.getActiveProfileId());
+    }
+
+    @Test
+    public void saveAndRestorePreservesMaximizedTabOnlyWhenItStillExists() {
+        GameTabController original = new GameTabController();
+        original.open(10L, "One");
+        original.open(20L, "Two");
+        original.maximize(10L);
+
+        GameTabController restored = GameTabController.restore(original.saveState());
+        assertEquals(10L, restored.getActiveProfileId());
+        assertEquals(10L, restored.getMaximizedProfileId());
+        assertTrue(restored.isMaximized(10L));
+
+        GameTabController.SavedState stale = new GameTabController.SavedState(
+                Arrays.asList(new GameTab(20L, "Two")), 20L, 10L);
+        GameTabController restoredStale = GameTabController.restore(stale);
+        assertFalse(restoredStale.isMaximized());
+        assertEquals(20L, restoredStale.getActiveProfileId());
+    }
 }
