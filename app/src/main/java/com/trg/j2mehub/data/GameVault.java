@@ -193,8 +193,11 @@ public final class GameVault {
             File appDir = getPreparedAppDirectory(sha256, appPath);
             converted = appDir != null
                     && new File(appDir, "converted.dex").isFile()
+                    && new File(appDir, "converted.dex").length() > 0L
                     && new File(appDir, "res.jar").isFile()
-                    && new File(appDir, "converted.dex.conf").isFile();
+                    && new File(appDir, "res.jar").length() > 0L
+                    && new File(appDir, "converted.dex.conf").isFile()
+                    && new File(appDir, "converted.dex.conf").length() > 0L;
         }
         return new VaultGame(asset, title, vendor, version, appPath, converted);
     }
@@ -259,13 +262,13 @@ public final class GameVault {
         if (source == null) return false;
         File metadata = getMetadataFile(sha256);
         File prepared = getPreparedGameRoot(sha256);
-        if (!source.delete()) throw new IOException("Unable to remove the source JAR from Game Vault.");
-        if (metadata.exists() && !deleteRecursively(metadata)) {
-            throw new IOException("The source JAR was removed, but Vault metadata cleanup failed.");
-        }
         if (prepared.exists() && !deleteRecursively(prepared)) {
-            throw new IOException("The source JAR was removed, but converted game cleanup failed.");
+            throw new IOException("Unable to remove the converted Game Vault files.");
         }
+        if (metadata.exists() && !deleteRecursively(metadata)) {
+            throw new IOException("Unable to remove Game Vault metadata.");
+        }
+        if (!source.delete()) throw new IOException("Unable to remove the source JAR from Game Vault.");
         return true;
     }
 
