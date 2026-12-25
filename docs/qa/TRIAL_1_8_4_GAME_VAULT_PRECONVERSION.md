@@ -15,8 +15,8 @@
 3. Convert the JAR once into a hash-scoped prepared Vault directory containing `converted.dex`, `res.jar`, `converted.dex.conf`, and optional icon.
 4. Save Vault metadata (SHA-256, source filename, title, vendor, version and converted engine path).
 5. Browse the Vault and select a ready converted game when creating a profile, or change the game assigned to an existing profile.
-6. At profile launch, copy only the converted application files into that profile's engine directory and create/retain that profile's own engine catalogue/configuration. Do not run JAR dex conversion again for an already-prepared Vault entry.
-7. Profile RMS/session data remains under its own profile session root.
+6. At profile launch, point the worker directly at the immutable converted application directory in Game Vault. Do not copy converted files or run JAR dex conversion again for an already-prepared Vault entry.
+7. Create/retain each profile's own J2ME configuration and RMS/data directories beneath its session root.
 
 Older profiles that already have a raw JAR in Game Vault are migrated lazily: the first launch converts that hash into the central Vault; subsequent profiles using the same JAR reuse the prepared game.
 
@@ -52,8 +52,8 @@ Do not mark an item passed without installing Trial 1.8.4 and performing the act
 | Create a new profile and choose a Vault game | Profile is linked to selected ready Vault entry | NOT RUN |
 | Create a second profile with the same Vault game | Same Vault SHA is referenced; no second conversion is created | NOT RUN |
 | Launch first profile | Its private worker starts and its own RMS/config path is used | NOT RUN |
-| Launch second profile with same game | Uses pre-converted files; does not run dex conversion again | NOT RUN |
-| Compare first and second profile RMS/config | Each profile's saves and settings remain isolated | NOT RUN |
+| Launch second profile with same game | Reads the same immutable Vault conversion directly; no dex conversion or converted-file copy | NOT RUN |
+| Compare first and second profile RMS/config | Each profile's saves and settings remain isolated despite sharing read-only game assets | NOT RUN |
 | Change a profile to another Vault game | Worker closes cleanly; RMS remains; new Vault game is selected | NOT RUN |
 | Select a game that still needs conversion | It is not offered in the ready-game picker | NOT RUN |
 | Launch a legacy raw-JAR profile | One-time Vault conversion occurs; next launch reuses it | NOT RUN |
@@ -62,7 +62,7 @@ Do not mark an item passed without installing Trial 1.8.4 and performing the act
 | Delete an unassigned Vault game | Its source and converted files are removed | NOT RUN |
 | Clean temporary Vault files | Stale temporary files are removed; valid source and converted games remain | NOT RUN |
 | Launch 2–6 profiles and inspect Recent Apps | One J2ME Hub task/card remains; profile workers remain separate | NOT RUN |
-| Time one launch using an already-converted Vault game | Record measured launch time; no dex-conversion stage is run | NOT RUN |
+| Time one launch using an already-converted Vault game | Record measured launch time; no dex conversion and no converted-file copy occur | NOT RUN |
 | Restart app and reopen existing profiles | Profile library, Vault links and RMS data remain intact | NOT RUN |
 
 ## Release gates
