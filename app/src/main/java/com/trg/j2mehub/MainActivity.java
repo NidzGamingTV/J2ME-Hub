@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         gameFrameParams.leftMargin = dp(8);
         gameFrameParams.rightMargin = dp(8);
-        gameFrameParams.topMargin = dp(54);
+        gameFrameParams.topMargin = dp(58);
         gameFrameParams.bottomMargin = dp(6);
         root.addView(sessionSurfaceFrame, gameFrameParams);
         sessionSurfaceFrame.setAlpha(0f);
@@ -305,7 +305,11 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout buildPersistentSessionDock() {
-        LinearLayout dock = panel();
+        LinearLayout dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.VERTICAL);
+        dock.setGravity(Gravity.CENTER_VERTICAL);
+        dock.setPadding(dp(4), dp(3), dp(4), dp(3));
+        dock.setBackground(roundRect(PANEL, dp(10)));
         LinearLayout tabToolbar = new LinearLayout(this);
         tabToolbar.setGravity(Gravity.CENTER_VERTICAL);
 
