@@ -479,7 +479,7 @@ public final class MainActivity extends Activity {
             if (vaultSummary != null) {
                 vaultSummary.setText(getString(R.string.vault_summary, ready, games.size()));
             }
-            if (homeVaultValue != null) homeVaultValue.setText(ready + "/" + games.size());
+            if (homeVaultValue != null) homeVaultValue.setText(getString(R.string.vault_ready_count, ready, games.size()));
             if (vaultGamesContainer != null) {
                 vaultGamesContainer.removeAllViews();
                 if (games.isEmpty()) {
