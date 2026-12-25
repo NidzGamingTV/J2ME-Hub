@@ -1079,6 +1079,20 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, granted
+                    ? "Notifications enabled. Scheduled reminders will be shown."
+                    : "Notifications denied. Reminders remain scheduled but will not be visible.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void showMacroDialog(AccountProfile profile) {
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         boolean live = lane != null && sessionProcessManager.isProcessAlive(lane);
@@ -1216,6 +1230,7 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, "Launch reminder scheduled.",
                                 Toast.LENGTH_LONG).show();
                     }
+                    refreshProfileCards();
                 } catch (Exception error) {
                     Toast.makeText(this, "Unable to schedule: " + safeMessage(error),
                             Toast.LENGTH_LONG).show();
