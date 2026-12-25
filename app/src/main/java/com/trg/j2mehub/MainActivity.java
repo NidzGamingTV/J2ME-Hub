@@ -1456,6 +1456,7 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS,
                                 com.trg.j2mehub.runtime.SessionRenderPolicy.effectiveTargetFps(
                                         profileSettings.targetFps, foreground));
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
                                 foreground && profileSettings.keepScreenOn);
