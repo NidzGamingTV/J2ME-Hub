@@ -12,7 +12,6 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 
 import com.trg.j2mehub.MainActivity;
-import com.trg.j2mehub.R;
 
 public final class ScheduledLaunchReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "scheduled_game_launch";
