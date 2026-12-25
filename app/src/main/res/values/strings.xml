@@ -1,8 +1,4 @@
 <resources>
     <string name="app_name">J2ME Hub</string>
     <string name="default_game_title">Java ME Game</string>
-    <string name="performance_summary">%1$s MODE · %2$d/%3$d LIVE SESSIONS · %4$s CAP</string>
-    <string name="storage_summary">VAULT %1$s · GAME DATA %2$s</string>
-    <string name="sound_enabled_saved_preference">Sound enabled (saved preference)</string>
-    <string name="keep_screen_awake_for_game">Keep screen awake for this game</string>
 </resources>
