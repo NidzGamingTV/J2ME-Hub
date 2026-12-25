@@ -1216,7 +1216,7 @@ public final class MainActivity extends Activity {
         parent.addView(item, params);
     }
 
-        private void showProxyInformation(AccountProfile profile) {
+    private void showProxyInformation(AccountProfile profile) {
         String target = profile == null ? "Proxy settings" : "Proxy for " + profile.displayName;
         new AlertDialog.Builder(this)
                 .setTitle(target)
@@ -1574,7 +1574,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-        private void refreshProfileCards() {
+    private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
         java.util.HashSet<Long> existingIds = new java.util.HashSet<>();
@@ -1648,7 +1648,7 @@ public final class MainActivity extends Activity {
         launchProfile(profile, true);
     }
 
-        private void closeProfileTab(long profileId) {
+    private void closeProfileTab(long profileId) {
         if (!tabController.close(profileId)) return;
         persistTabState();
 
@@ -1866,7 +1866,7 @@ public final class MainActivity extends Activity {
         appliedSessionSettings.put(profileId, stateKey);
     }
 
-        private boolean handleSurfaceMessage(Message message) {
+    private boolean handleSurfaceMessage(Message message) {
         if (message == null) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
         Bundle data = message.getData();
