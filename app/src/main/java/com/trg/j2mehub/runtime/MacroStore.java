@@ -120,6 +120,13 @@ public final class MacroStore {
         editor.commit();
     }
 
+    public static void abortRecording(Context context, long profileId) {
+        if (profileId <= 0L) return;
+        prefs(context).edit().remove(activeKey(profileId))
+                .remove(activeNameKey(profileId))
+                .remove(activeEventsKey(profileId)).apply();
+    }
+
     public static void clearProfile(Context context, long profileId) {
         if (profileId <= 0L) return;
         String prefix = "macro_" + profileId + "_";
