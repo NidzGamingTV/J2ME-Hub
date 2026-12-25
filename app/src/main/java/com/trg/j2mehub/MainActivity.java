@@ -103,6 +103,7 @@ public final class MainActivity extends Activity {
     private String profileSearchQuery = "";
     private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
     private Button profileSortButton;
+    private Button groupFilterButton;
     private int visibleProfileCount = 20;
     private boolean bulkStoppingSessions;
     private final Set<Long> launchesInProgress = new HashSet<>();
@@ -902,12 +903,12 @@ public final class MainActivity extends Activity {
         Button importBackup = button("Import backup", PANEL_ALT, FG);
         importBackup.setOnClickListener(v -> openBackupImporter());
         secondary.addView(importBackup, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        Button groups = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
+        groupFilterButton = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
                 PANEL_ALT, FG);
-        groups.setOnClickListener(v -> showGroupFilterDialog());
+        groupFilterButton.setOnClickListener(v -> showGroupFilterDialog());
         LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
         groupParams.leftMargin = dp(8);
-        secondary.addView(groups, groupParams);
+        secondary.addView(groupFilterButton, groupParams);
         addTop(section, secondary, 9);
 
         LinearLayout searchRow = new LinearLayout(this);
@@ -1121,6 +1122,7 @@ public final class MainActivity extends Activity {
             persistTabState();
             refreshTabs();
         }
+        if (activateTab) showPage(PAGE_HOME);
         if (!profile.hasPrivateJarCopy()) {
             sessionRecoveryStore.markStopped(profile.id);
             Toast.makeText(this, "Select a converted game from Game Vault before launching this profile.",
@@ -1957,6 +1959,10 @@ public final class MainActivity extends Activity {
                 .setTitle("Filter account groups")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     activeGroupFilter = which == 0 ? "" : values.get(which);
+                    if (groupFilterButton != null) {
+                        groupFilterButton.setText(activeGroupFilter.isEmpty()
+                                ? "All groups" : activeGroupFilter);
+                    }
                     visibleProfileCount = 20;
                     refreshProfileCards();
                     dialog.dismiss();
