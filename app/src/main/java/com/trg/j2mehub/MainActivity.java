@@ -125,6 +125,7 @@ public final class MainActivity extends Activity {
     private TextView homeSessionsValue;
     private TextView homeVaultValue;
     private TextView noActiveSessions;
+    private Button noSessionProfilesButton;
     private LinearLayout vaultGamesContainer;
     private final Messenger surfaceMessenger = new Messenger(
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
@@ -282,9 +283,9 @@ public final class MainActivity extends Activity {
         noActiveSessions.setLineSpacing(dp(3), 1f);
         sessionCard.addView(noActiveSessions);
 
-        Button viewProfiles = button("Go to Profiles", ACCENT, FG);
-        viewProfiles.setOnClickListener(v -> showPage(PAGE_PROFILES));
-        addTop(sessionCard, viewProfiles, 8);
+        noSessionProfilesButton = button("Go to Profiles", ACCENT, FG);
+        noSessionProfilesButton.setOnClickListener(v -> showPage(PAGE_PROFILES));
+        addTop(sessionCard, noSessionProfilesButton, 8);
 
         sessionSurfaceFrame = new FrameLayout(this);
         sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
@@ -1364,6 +1365,9 @@ public final class MainActivity extends Activity {
         refreshHomeOverview();
         if (noActiveSessions != null) {
             noActiveSessions.setVisibility(tabs.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if (noSessionProfilesButton != null) {
+            noSessionProfilesButton.setVisibility(tabs.isEmpty() ? View.VISIBLE : View.GONE);
         }
     }
 
