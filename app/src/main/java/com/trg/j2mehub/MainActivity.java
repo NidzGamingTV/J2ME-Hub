@@ -309,9 +309,6 @@ public final class MainActivity extends Activity {
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
         }
-        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
-            addTop(card, text("GROUP: " + profile.groupName, 10, GOLD, true), 3);
-        }
         String jarStatus = profile.hasPrivateJarCopy()
                 ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
