@@ -34,6 +34,17 @@ public final class SessionThreeActivity extends MicroActivity {
                 HubSurfaceHost.resize(SessionThreeActivity.this,
                         intent.getIntExtra(SessionSurfaceProtocol.EXTRA_WIDTH, 0),
                         intent.getIntExtra(SessionSurfaceProtocol.EXTRA_HEIGHT, 0));
+            } else if (SessionSurfaceProtocol.ACTION_PAUSE_SESSION.equals(intent.getAction())) {
+                MidletThread.pauseApp();
+            } else if (SessionSurfaceProtocol.ACTION_RESUME_SESSION.equals(intent.getAction())) {
+                MidletThread.resumeApp();
+            } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {
+                applyHubProfileSettings(
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, 0),
+                        intent.getFloatExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, 1.0f),
+                        intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, false),
+                        intent.getIntExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, 75),
+                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));
             }
         }
     };
@@ -46,10 +57,14 @@ public final class SessionThreeActivity extends MicroActivity {
         IntentFilter filter = new IntentFilter();
         filter.addAction(SessionSurfaceProtocol.ACTION_CLOSE_SESSION);
         filter.addAction(SessionSurfaceProtocol.ACTION_RESIZE_SESSION);
+        filter.addAction(SessionSurfaceProtocol.ACTION_PAUSE_SESSION);
+        filter.addAction(SessionSurfaceProtocol.ACTION_RESUME_SESSION);
+        filter.addAction(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS);
         ContextCompat.registerReceiver(this, closeReceiver, filter,
                 ContextCompat.RECEIVER_NOT_EXPORTED);
         closeReceiverRegistered = true;
         super.onCreate(state);
+        applyCurrentProfileSettings();
     }
 
     @Override
@@ -58,6 +73,7 @@ public final class SessionThreeActivity extends MicroActivity {
         hubProfileId = intent.getLongExtra(SessionProcessManager.EXTRA_PROFILE_ID, hubProfileId);
         hubSessionGeneration = intent.getLongExtra(
                 SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);
+        applyCurrentProfileSettings();
     }
 
     @Override
@@ -71,6 +87,16 @@ public final class SessionThreeActivity extends MicroActivity {
         // A worker process hosts exactly one profile. Kill it after the MIDlet
         // is destroyed so J2ME Loader static state cannot leak into a later tab.
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    private void applyCurrentProfileSettings() {
+        Intent intent = getIntent();
+        applyHubProfileSettings(
+                intent.getIntExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, 0),
+                intent.getFloatExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, 1.0f),
+                intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, false),
+                intent.getIntExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, 75),
+                intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));
     }
 
     private void notifyHubSessionExited() {
