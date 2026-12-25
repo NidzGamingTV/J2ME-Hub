@@ -1124,6 +1124,9 @@ public final class MainActivity extends Activity {
         labels.addView(name);
         String subline = profile.gameTitle;
         if (!profile.inGameName.isEmpty()) subline += "  ·  " + profile.inGameName;
+        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+            subline += "  ·  " + profile.groupName.trim();
+        }
         TextView details = text(subline, 10, MUTED, false);
         details.setSingleLine(true);
         details.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1159,8 +1162,9 @@ public final class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         boolean gameReady = vaultGame != null && vaultGame.isSelectable();
-        Button open = compactAction(gameReady ? (live ? "Open" : "Launch") : "Setup",
-                ACCENT, FG);
+        String openLabel = gameReady ? (live ? "Open" : "Launch")
+                : (profile.hasPrivateJarCopy() ? "Convert" : "Setup");
+        Button open = compactAction(openLabel, ACCENT, FG);
         open.setOnClickListener(v -> {
             if (gameReady || profile.hasPrivateJarCopy()) launchProfile(profile);
             else showVaultGamePicker(game -> selectVaultGameForProfile(profile.id, game));
