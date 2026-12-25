@@ -292,28 +292,28 @@ def patch_runtime() -> None:
     )
     activity = replace_once(
         activity,
-        "\\tpublic void setCurrent(Displayable displayable) {",
-        """\\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
-\\t\\t\\tint opacity, String orientation) {
-\\t\\tif (microLoader != null) microLoader.setLimitFps(fps <= 0 ? -1 : fps);
-\\t\\tif (binding != null) {
-\\t\\t\\tfloat safeScale = Math.max(0.5f, Math.min(1.0f, scale));
-\\t\\t\\tbinding.displayableContainer.setScaleX(safeScale);
-\\t\\t\\tbinding.displayableContainer.setScaleY(safeScale);
-\\t\\t\\tbinding.overlayView.setAlpha(Math.max(0.1f, Math.min(1.0f, opacity / 100.0f)));
-\\t\\t}
-\\t\\tif (keepScreenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-\\t\\telse getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-\\t\\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {
-\\t\\t\\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
-\\t\\t} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {
-\\t\\t\\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-\\t\\t} else {
-\\t\\t\\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
-\\t\\t}
-\\t}
+        "\tpublic void setCurrent(Displayable displayable) {",
+        """\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
+\t\t\tint opacity, String orientation) {
+\t\tif (microLoader != null) microLoader.setLimitFps(fps <= 0 ? -1 : fps);
+\t\tif (binding != null) {
+\t\t\tfloat safeScale = Math.max(0.5f, Math.min(1.0f, scale));
+\t\t\tbinding.displayableContainer.setScaleX(safeScale);
+\t\t\tbinding.displayableContainer.setScaleY(safeScale);
+\t\t\tbinding.overlayView.setAlpha(Math.max(0.1f, Math.min(1.0f, opacity / 100.0f)));
+\t\t}
+\t\tif (keepScreenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+\t\telse getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+\t\t} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+\t\t} else {
+\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+\t\t}
+\t}
 
-\\tpublic void setCurrent(Displayable displayable) {""",
+\tpublic void setCurrent(Displayable displayable) {""",
         "per-profile runtime FPS, scaling, keypad opacity, and orientation settings",
     )
     activity_path.write_text(activity, encoding="utf-8")
