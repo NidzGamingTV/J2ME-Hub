@@ -3,6 +3,7 @@ package com.trg.j2mehub;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
+import android.app.ProgressDialog;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
@@ -28,6 +29,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,6 +40,7 @@ import com.trg.j2mehub.data.AccountStore;
 import com.trg.j2mehub.data.ProfileLibraryQuery;
 import com.trg.j2mehub.data.GameAsset;
 import com.trg.j2mehub.data.GameVault;
+import com.trg.j2mehub.data.VaultGame;
 import com.trg.j2mehub.data.ProfileSettings;
 import com.trg.j2mehub.engine.J2meEngineBridge;
 import com.trg.j2mehub.engine.IntegratedJ2meEngineBridge;
@@ -66,7 +69,7 @@ import java.util.concurrent.Executors;
 
 /** First standalone J2ME Hub screen: profile library and per-profile JAR linking. */
 public final class MainActivity extends Activity {
-    private static final int REQUEST_PICK_JAR = 4101;
+    private static final int REQUEST_IMPORT_VAULT_JAR = 4106;
     private static final int REQUEST_EXPORT_PROFILE = 4102;
     private static final int REQUEST_IMPORT_BACKUP = 4103;
     private static final int REQUEST_EXPORT_DIAGNOSTICS = 4104;
@@ -84,7 +87,6 @@ public final class MainActivity extends Activity {
 
     private AccountStore accountStore;
     private J2meEngineBridge engineBridge;
-    private long jarTargetProfileId = -1L;
     private long backupTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
@@ -92,6 +94,8 @@ public final class MainActivity extends Activity {
     private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
     private TextView capacitySummary;
     private TextView storageSummary;
+    private TextView vaultSummary;
+    private ProgressDialog vaultImportProgress;
     private String activeGroupFilter = "";
     private String profileSearchQuery = "";
     private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
@@ -184,6 +188,7 @@ public final class MainActivity extends Activity {
         sessionSurfaceFrame.setMinimumHeight(dp(340));
         addTop(root, sessionSurfaceFrame, 10);
         addTop(root, buildEngineCard(), 18);
+        addTop(root, buildGameVaultCard(), 9);
         addTop(root, buildSessionManagerCard(), 9);
         addTop(root, buildSectionHeader(), 22);
         addTop(root, buildSummary(0), 12);
@@ -193,7 +198,7 @@ public final class MainActivity extends Activity {
         refreshProfileCards();
 
         TextView note = text(
-                "Saved profiles are unlimited. Adaptive session limits are disabled. All six isolated worker slots are available; Android may still stop sessions if device resources are exhausted.",
+                "Import and convert each JAR once in Game Vault. Profiles select an existing converted Vault game; each profile keeps its own emulator settings and RMS data.",
                 12, MUTED, false);
         note.setLineSpacing(dp(3), 1f);
         addTop(root, note, 22);
@@ -201,6 +206,288 @@ public final class MainActivity extends Activity {
         refreshTabs();
         for (GameTab tab : tabController.getTabs()) {
             getOrCreateSessionSurface(tab.getProfileId());
+        }
+    }
+
+    private View buildGameVaultCard() {
+        LinearLayout card = panel();
+        card.addView(text("GAME VAULT", 11, GOLD, true));
+        vaultSummary = text("", 13, FG, true);
+        addTop(card, vaultSummary, 6);
+        TextView detail = text(
+                "JAR files are validated and converted here once. Profiles only link to a ready Vault game, so launching a profile does not run JAR dex conversion again.",
+                11, MUTED, false);
+        detail.setLineSpacing(dp(3), 1f);
+        addTop(card, detail, 4);
+
+        LinearLayout actions = new LinearLayout(this);
+        Button add = button("Import & Convert JAR", ACCENT, FG);
+        add.setOnClickListener(v -> openVaultJarPicker());
+        actions.addView(add, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        Button browse = button("Browse Vault", PANEL_ALT, FG);
+        LinearLayout.LayoutParams browseParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        browseParams.leftMargin = dp(8);
+        browse.setOnClickListener(v -> showGameVaultLibraryDialog());
+        actions.addView(browse, browseParams);
+        addTop(card, actions, 9);
+        refreshGameVaultCard();
+        return card;
+    }
+
+    private void refreshGameVaultCard() {
+        if (vaultSummary == null) return;
+        try {
+            List<VaultGame> games = getVaultGames();
+            int ready = 0;
+            for (VaultGame game : games) if (game.isSelectable()) ready++;
+            vaultSummary.setText(getString(R.string.vault_summary, ready, games.size()));
+        } catch (Exception error) {
+            vaultSummary.setText(getString(R.string.vault_summary_error));
+        }
+    }
+
+    private List<VaultGame> getVaultGames() throws java.io.IOException {
+        GameVault vault = new GameVault(this);
+        if (accountStore != null) {
+            for (AccountProfile profile : accountStore.getAll()) {
+                if (!profile.hasPrivateJarCopy()) continue;
+                try {
+                    vault.registerExistingAsset(new GameAsset(profile.jarAssetSha256,
+                            profile.jarFilePath, profile.jarFileName, profile.jarSizeBytes),
+                            profile.gameTitle);
+                } catch (java.io.IOException ignored) {
+                    // A stale profile reference is reported on its profile card and can be relinked.
+                }
+            }
+        }
+        return vault.listGames();
+    }
+
+    private void openVaultJarPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/java-archive", "application/java",
+                "application/x-java-archive", "application/octet-stream"
+        });
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_VAULT_JAR);
+        } catch (Exception error) {
+            Toast.makeText(this, "No file picker is available on this device.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showGameVaultLibraryDialog() {
+        final List<VaultGame> games;
+        try {
+            games = getVaultGames();
+        } catch (Exception error) {
+            Toast.makeText(this, "Unable to read Game Vault: " + safeMessage(error),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (games.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Game Vault is empty")
+                    .setMessage("Import a .jar file here. J2ME Hub will validate and convert it once before it can be selected by profiles.")
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Import JAR", (dialog, which) -> openVaultJarPicker())
+                    .show();
+            return;
+        }
+        String[] labels = new String[games.size()];
+        for (int i = 0; i < games.size(); i++) {
+            VaultGame game = games.get(i);
+            labels[i] = getString(R.string.vault_game_row, game.title, game.asset.fileName,
+                    formatSize(game.asset.sizeBytes),
+                    game.isSelectable() ? getString(R.string.vault_ready) : getString(R.string.vault_needs_conversion));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Game Vault")
+                .setItems(labels, (dialog, which) -> showVaultGameDetails(games.get(which)))
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Import JAR", (dialog, which) -> openVaultJarPicker())
+                .show();
+    }
+
+    private void showVaultGameDetails(VaultGame game) {
+        if (game == null) return;
+        String details = getString(R.string.vault_game_details, game.title, game.vendor,
+                game.version, game.asset.fileName, formatSize(game.asset.sizeBytes),
+                game.isSelectable() ? getString(R.string.vault_ready) : getString(R.string.vault_needs_conversion));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(game.title)
+                .setMessage(details)
+                .setPositiveButton(game.isSelectable() ? "Done" : "Convert now", (dialog, which) -> {
+                    if (!game.isSelectable()) convertVaultGameAsync(game.asset, game.title, null);
+                })
+                .setNegativeButton("Close", null);
+        boolean assigned = false;
+        for (AccountProfile profile : accountStore.getAll()) {
+            if (game.asset.sha256.equals(profile.jarAssetSha256)) {
+                assigned = true;
+                break;
+            }
+        }
+        if (!assigned) {
+            builder.setNeutralButton("Delete from Vault", (dialog, which) -> {
+                new AlertDialog.Builder(this)
+                        .setTitle("Delete Vault game?")
+                        .setMessage("The source JAR and converted files will be deleted from Game Vault.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (confirm, selected) -> {
+                            try {
+                                new GameVault(this).deleteGame(game.asset.sha256, accountStore.getAll());
+                                refreshGameVaultCard();
+                                Toast.makeText(this, "Game removed from Vault.", Toast.LENGTH_SHORT).show();
+                            } catch (Exception error) {
+                                Toast.makeText(this, safeMessage(error), Toast.LENGTH_LONG).show();
+                            }
+                        })
+                        .show();
+            });
+        }
+        builder.show();
+    }
+
+    private void convertVaultGameAsync(GameAsset asset, String fallbackTitle,
+                                       VaultGameSelectionListener afterReady) {
+        showVaultImportProgress();
+        importExecutor.execute(() -> {
+            Exception failure = null;
+            VaultGame prepared = null;
+            try {
+                prepared = prepareVaultGame(new GameVault(getApplicationContext()), asset, fallbackTitle);
+            } catch (Exception error) {
+                failure = error;
+            }
+            VaultGame result = prepared;
+            Exception error = failure;
+            mainHandler.post(() -> {
+                dismissVaultImportProgress();
+                refreshGameVaultCard();
+                if (error != null) {
+                    Toast.makeText(this, "Game conversion failed: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Game is ready in Game Vault. Profiles can reuse this conversion.",
+                            Toast.LENGTH_LONG).show();
+                    if (afterReady != null) afterReady.onSelected(result);
+                }
+            });
+        });
+    }
+
+    private VaultGame prepareVaultGame(GameVault vault, GameAsset asset,
+                                       String fallbackTitle) throws Exception {
+        GameAsset registered = vault.registerExistingAsset(asset, fallbackTitle);
+        VaultGame current = vault.getGame(registered.sha256);
+        if (current != null && current.isSelectable()) return current;
+        File preparedRoot = vault.getPreparedGameRoot(registered.sha256);
+        HubEngineInstaller.InstalledGame converted = HubEngineInstaller.installJar(
+                (Application) getApplication(), preparedRoot, new File(registered.filePath));
+        vault.savePreparedGame(registered, converted.title, converted.vendor,
+                converted.version, converted.appPath);
+        VaultGame ready = vault.getGame(registered.sha256);
+        if (ready == null || !ready.isSelectable()) {
+            throw new java.io.IOException("Converted game is not available in Game Vault.");
+        }
+        return ready;
+    }
+
+    private void showVaultImportProgress() {
+        dismissVaultImportProgress();
+        ProgressBar progress = new ProgressBar(this);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(24), dp(18), dp(24), dp(10));
+        addTop(container, text("Validating and converting this JAR for reuse by profiles...",
+                13, FG, false), 0);
+        addTop(container, progress, 14);
+        vaultImportProgress = new ProgressDialog(this);
+        vaultImportProgress.setTitle("Game Vault");
+        vaultImportProgress.setMessage(getString(R.string.vault_conversion_wait));
+        vaultImportProgress.setIndeterminate(true);
+        vaultImportProgress.setCancelable(false);
+        vaultImportProgress.show();
+    }
+
+    private void dismissVaultImportProgress() {
+        if (vaultImportProgress != null && vaultImportProgress.isShowing()) {
+            vaultImportProgress.dismiss();
+        }
+        vaultImportProgress = null;
+    }
+
+    private interface VaultGameSelectionListener {
+        void onSelected(VaultGame game);
+    }
+
+    private void showVaultGamePicker(VaultGameSelectionListener listener) {
+        final List<VaultGame> games;
+        try {
+            games = getVaultGames();
+        } catch (Exception error) {
+            Toast.makeText(this, "Unable to read Game Vault: " + safeMessage(error),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<VaultGame> ready = new java.util.ArrayList<>();
+        for (VaultGame game : games) if (game.isSelectable()) ready.add(game);
+        if (ready.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No converted Vault games")
+                    .setMessage("Import and convert a JAR in Game Vault first. A profile can only select a ready Vault game.")
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Open Game Vault", (dialog, which) -> openVaultJarPicker())
+                    .show();
+            return;
+        }
+        String[] labels = new String[ready.size()];
+        for (int i = 0; i < ready.size(); i++) {
+            VaultGame game = ready.get(i);
+            labels[i] = getString(R.string.vault_game_row, game.title, game.asset.fileName,
+                    formatSize(game.asset.sizeBytes), getString(R.string.vault_ready));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Choose game from Game Vault")
+                .setItems(labels, (dialog, which) -> {
+                    if (listener != null) listener.onSelected(ready.get(which));
+                })
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Manage Vault", (dialog, which) -> showGameVaultLibraryDialog())
+                .show();
+    }
+
+    private void selectVaultGameForProfile(long profileId, VaultGame game) {
+        AccountProfile profile = findProfile(profileId);
+        if (profile == null || game == null || !game.isSelectable()) return;
+        Runnable assign = () -> {
+            int changed = accountStore.setGameAsset(profile.id, game.title, game.asset);
+            if (changed > 0) {
+                refreshProfileCards();
+                refreshGameVaultCard();
+                Toast.makeText(this, "Game Vault entry assigned to " + profile.displayName + ".",
+                        Toast.LENGTH_SHORT).show();
+            }
+        };
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
+        boolean live = lane != null && sessionProcessManager.isProcessAlive(lane);
+        if (live || tabController.isOpen(profile.id)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Change this profile's game?")
+                    .setMessage("The current tab will close. This profile's RMS and session data will be kept.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Change game", (dialog, which) -> {
+                        if (tabController.isOpen(profile.id)) closeProfileTab(profile.id);
+                        assign.run();
+                    })
+                    .show();
+        } else {
+            assign.run();
         }
     }
 
