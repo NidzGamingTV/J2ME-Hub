@@ -1075,8 +1075,8 @@ public final class MainActivity extends Activity {
     private void refreshCompactSummary(int accountCount) {
         if (profileCountView != null) profileCountView.setText(String.valueOf(accountCount));
         if (openTabsCountView != null) openTabsCountView.setText(String.valueOf(tabController.size()));
-        if (allocatedWorkersCountView != null && sessionProcessManager != null) {
-            allocatedWorkersCountView.setText(String.valueOf(sessionProcessManager.getReservedSessionCount()));
+        if (allocatedWorkersCountView != null) {
+            allocatedWorkersCountView.setText(String.valueOf(sessionSurfaces.size()));
         }
     }
 
@@ -1317,12 +1317,16 @@ public final class MainActivity extends Activity {
                 tabController.select(previousActiveId);
             }
         }
+        boolean pageAlreadyRefreshed = false;
         if (activateTab) {
             tabController.maximize(profile.id);
-            showPage(PAGE_PROFILES);
+            if (selectedPage != PAGE_PROFILES) {
+                showPage(PAGE_PROFILES);
+                pageAlreadyRefreshed = true;
+            }
         }
         persistTabState();
-        refreshTabs();
+        if (!pageAlreadyRefreshed) refreshTabs();
 
         if (!profile.hasPrivateJarCopy()) {
             sessionRecoveryStore.markStopped(profile.id);
@@ -1556,12 +1560,21 @@ public final class MainActivity extends Activity {
         tabStrip.setTabs(tabs, tabController.getActiveProfileId());
         applyGamePresentation();
         applyActiveSurface();
-        refreshSessionCapacityCard();
-        refreshHomeOverview();
-        refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
+        refreshTabCounters();
     }
 
-    private void refreshProfileCards() {
+    private void refreshTabCounters() {
+        if (openTabsCountView != null) {
+            openTabsCountView.setText(String.valueOf(tabController.size()));
+        }
+        // This is a local count of tabs that have had a surface allocated.
+        // Avoid walking Android's full process list on every tab switch.
+        if (allocatedWorkersCountView != null) {
+            allocatedWorkersCountView.setText(String.valueOf(sessionSurfaces.size()));
+        }
+    }
+
+        private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
         java.util.HashSet<Long> existingIds = new java.util.HashSet<>();
@@ -2316,8 +2329,8 @@ public final class MainActivity extends Activity {
         if (profile == null) return;
         tabController.maximize(profile.id);
         persistTabState();
-        showPage(PAGE_PROFILES);
-        refreshTabs();
+        if (selectedPage != PAGE_PROFILES) showPage(PAGE_PROFILES);
+        else refreshTabs();
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
             launchProfile(profile, false);
