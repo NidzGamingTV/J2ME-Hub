@@ -21,6 +21,7 @@ public final class SessionSurfaceProtocol {
     public static final String EXTRA_KEEP_SCREEN_ON = "com.trg.j2mehub.surface.KEEP_SCREEN_ON";
     public static final String EXTRA_BUTTON_OPACITY = "com.trg.j2mehub.surface.BUTTON_OPACITY";
     public static final String EXTRA_ORIENTATION = "com.trg.j2mehub.surface.ORIENTATION";
+    public static final String EXTRA_KEYMAP = "com.trg.j2mehub.surface.KEYMAP";
 
     public static final int MSG_SURFACE_READY = 7101;
     public static final int MSG_SURFACE_FAILED = 7102;
