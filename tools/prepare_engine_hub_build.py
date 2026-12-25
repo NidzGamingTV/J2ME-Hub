@@ -59,7 +59,7 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 18", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 19", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
