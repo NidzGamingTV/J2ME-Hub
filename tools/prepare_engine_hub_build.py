@@ -59,11 +59,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 18", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 19", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.7"',
+        '        versionName = "0.8.0-trial1.8.8"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,10 +79,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial187"',
+        '            applicationIdSuffix = ".trial188"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.7", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.8", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -123,6 +123,7 @@ def patch_manifest() -> None:
         exported="true",
         launchMode="singleTask",
         configChanges="orientation|screenSize|keyboardHidden",
+        screenOrientation="portrait",
     )
     if not hub.findall("intent-filter"):
         intent_filter = ET.SubElement(hub, "intent-filter")
@@ -215,6 +216,8 @@ def patch_manifest() -> None:
     hub = activities.get("com.trg.j2mehub.MainActivity")
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
+    if hub.attrib.get(ANDROID + "screenOrientation") != "portrait":
+        raise RuntimeError("Trial 1.8.8 Hub launcher must stay portrait.")
 
     launcher_count = 0
     for activity in checked_app.findall("activity"):

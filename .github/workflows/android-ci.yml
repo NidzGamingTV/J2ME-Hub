@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
+  # Keep only the newest build for a PR/ref. A new commit cancels a stale
+  # build for the same change instead of leaving multiple Gradle jobs queued.
   group: android-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build J2ME Hub Trial 1.8.7 Lazy Tab Surface
+    name: Build J2ME Hub Trial 1.8.8 Portrait Simple Manager
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -42,14 +44,20 @@ jobs:
       - name: Prepare pinned engine integration overlay
         run: python3 tools/prepare_engine_hub_build.py
 
-      - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
+      - name: Verify pinned Gradle wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f engine/J2ME-Loader/gradlew
+          chmod +x engine/J2ME-Loader/gradlew
+          test -x engine/J2ME-Loader/gradlew
+          grep -F 'gradle-9.6.0-bin.zip' engine/J2ME-Loader/gradle/wrapper/gradle-wrapper.properties
 
       - name: Run Hub unit tests, lint, and integrated engine APK build
+        shell: bash
         run: |
-          gradle --no-daemon \
+          set -euo pipefail
+          ./engine/J2ME-Loader/gradlew --no-daemon \
             :app:testOpenDebugUnitTest \
             :app:lintOpenDebug \
             :app:assembleOpenDebug
@@ -61,7 +69,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.8.7-lazy-tab-surface-debug
+          name: J2ME-Hub-Trial-1.8.8-portrait-simple-manager-debug
           path: engine/J2ME-Loader/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -70,7 +78,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: J2ME-Hub-Trial-1.8.7-lazy-tab-surface-diagnostics
+          name: J2ME-Hub-Trial-1.8.8-portrait-simple-manager-diagnostics
           path: |
             engine/J2ME-Loader/app/build/reports/**
             engine/J2ME-Loader/dexlib/build/reports/**

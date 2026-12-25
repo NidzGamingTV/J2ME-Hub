@@ -1,12 +1,12 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.7
+## Current feature-suite build: Trial 1.8.8
 
-Trial 1.8.7 continues the Trial 1.8.6 32-worker feature suite and fixes slow cold restart when many game tabs were open. Previously open tabs are restored as lightweight tab records only; the Hub no longer creates every SurfaceView or starts every recoverable worker during startup. A game worker and its embedded surface are prepared when the user opens that tab. Each tab can be maximized into the game view or minimized back to the Hub while its worker remains eligible to continue in the background. The four-page Home, Profiles, Game Vault and Tools navigation, unlimited saved profiles, 32 isolated worker identities, and per-profile configuration/RMS isolation are retained.
+Trial 1.8.8 continues Trial 1.8.7's lazy tab restoration and 32-worker architecture with a compact portrait-first account manager. The first screen is a simple account list with account count, open-tab/worker counters, compact Setup, Memory, Proxy, Add and Delete actions, selection checkboxes for bulk profile removal, and compact per-account Proxy/Open/Close controls, with advanced actions from the account title. Only the account list is inflated at cold start; Game Vault and Memory/Tools pages are lazily built on first visit to reduce startup work and memory use. Setup opens Game Vault; Memory opens Tools and storage diagnostics. Maximizing a game keeps the horizontal tab strip and game surface, while minimizing returns to the account list without closing workers. The Hub launcher is locked to portrait; each game's own saved orientation preference remains separate.
 
 ### Implemented in this feature suite
 
-- Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). The minimized Hub shows the open-tab strip; maximizing a tab hides the Hub pages and gives the game surface the available screen area. Minimizing returns to the Hub without closing the worker.
+- Portrait-first account manager uses a compact toolbar and account rows. Setup opens Game Vault, Memory opens Tools/diagnostics, Add creates a profile, Delete removes selected profiles, and Proxy is visibly present but reports that proxy routing is not implemented. The minimized Hub shows the open-tab strip; maximizing a tab hides the account UI and gives the game surface the available screen area. Minimizing returns to the account list without closing the worker.
 - Compact profile cards put launch first and group advanced actions such as game settings, backups, macros, reminders and removal in one Manage profile menu.
 - One Hub launcher task with up to 32 configured isolated J2ME worker processes and embedded game tabs. Each worker is allocated on demand; unused worker processes do not run. Trial 1.8.7 restores tab metadata without eagerly rebuilding every game surface and starts/reattaches only the tab explicitly opened by the user.
 - Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Workers load the immutable converted Vault directory directly; only profile-specific configuration and RMS/data folders are created under each profile session root. A reusable DEX cache is isolated by profile and Vault-game SHA-256, so one worker does not clear another worker's cache.
@@ -30,7 +30,7 @@ Trial 1.8.7 continues the Trial 1.8.6 32-worker feature suite and fixes slow col
 - Older profiles containing a source JAR from before the central conversion catalog are converted once when first launched; future profiles can reuse the resulting Vault entry. Converted application assets are shared read-only from the private Game Vault. Emulator settings, shader/soundbank paths, RMS/data and the optimized DEX cache remain profile-specific. Actual launch-time improvement and runtime isolation still require physical-device testing.
 - A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_4_GAME_VAULT_PRECONVERSION.md.
 
-Trial 1.8.7 uses package suffix `.trial187` for side-by-side installation. Keep Trial 1.8.6 installed as the immediate known-good comparison until the new build has been tested on-device. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
+Trial 1.8.8 uses package suffix `.trial188` for side-by-side installation. Keep Trial 1.8.6 and 1.8.7 installed as comparison builds until the new UI and session behavior have been tested on-device. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 

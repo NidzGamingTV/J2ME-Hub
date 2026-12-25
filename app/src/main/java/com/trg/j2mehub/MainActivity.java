@@ -1,5 +1,6 @@
 package com.trg.j2mehub;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
@@ -7,6 +8,7 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -58,6 +60,7 @@ import ru.woesss.j2me.installer.HubEngineInstaller;
 import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -101,6 +104,12 @@ public final class MainActivity extends Activity {
     private AlertDialog vaultImportProgress;
     private LinearLayout headerBar;
     private Button sessionModeButton;
+    private LinearLayout accountActionBar;
+    private Button pageBackButton;
+    private Button deleteSelectedButton;
+    private TextView openTabsCountView;
+    private TextView allocatedWorkersCountView;
+    private final Set<Long> selectedProfileIds = new HashSet<>();
     private String activeGroupFilter = "";
     private String profileSearchQuery = "";
     private ProfileLibraryQuery.SortMode profileSortMode = ProfileLibraryQuery.SortMode.RECENT;
@@ -122,6 +131,7 @@ public final class MainActivity extends Activity {
     private LinearLayout profileCardsContainer;
     private TextView profileCountView;
     private FrameLayout pageContainer;
+    private final boolean[] pageBuilt = new boolean[4];
     private LinearLayout bottomNavigation;
     private final TextView[] navigationItems = new TextView[4];
     private int selectedPage = PAGE_HOME;
@@ -134,8 +144,10 @@ public final class MainActivity extends Activity {
             new Handler(Looper.getMainLooper(), this::handleSurfaceMessage));
 
     @Override
+    @SuppressLint("SourceLockedOrientationActivity")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         accountStore = new AccountStore(this);
@@ -188,11 +200,21 @@ public final class MainActivity extends Activity {
         addTop(brand, subtitle, 1);
         header.addView(brand, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView slots = text("MULTI-SESSION", 10, GOLD, true);
-        slots.setPadding(dp(10), dp(7), dp(10), dp(7));
+        TextView slots = text("32 WORKERS", 10, GOLD, true);
+        slots.setPadding(dp(9), dp(7), dp(9), dp(7));
         slots.setBackground(roundRect(PANEL_ALT, dp(18)));
         header.addView(slots);
+        pageBackButton = button("ACCOUNTS", PANEL_ALT, FG);
+        pageBackButton.setTextSize(10);
+        pageBackButton.setOnClickListener(v -> showPage(PAGE_PROFILES));
+        pageBackButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        backParams.leftMargin = dp(6);
+        header.addView(pageBackButton, backParams);
         shell.addView(header);
+        accountActionBar = buildAccountActionBar();
+        shell.addView(accountActionBar);
 
         // The tab strip stays in the Hub; the selected game surface expands only on request.
         sessionDock = buildPersistentSessionDock();
@@ -207,33 +229,58 @@ public final class MainActivity extends Activity {
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // The four content pages are built once; only the page content changes.
-        // The active game dock remains outside this container and stays visible.
-        pageContainer.addView(buildHomePage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildProfilesPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildVaultPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildToolsPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Inflate only lightweight placeholders here. Build the account manager
+        // at first display and defer Game Vault / Memory pages until they are opened.
+        for (int page = 0; page < 4; page++) {
+            pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        pageBuilt[PAGE_HOME] = true;
 
-        bottomNavigation = buildBottomNavigation();
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
-        navParams.topMargin = dp(8);
-        shell.addView(bottomNavigation, navParams);
-
+        bottomNavigation = null;
         setContentView(shell);
-        showPage(PAGE_HOME);
-        refreshTabs();
-        refreshProfileCards();
-        refreshGameVaultCard();
-        refreshSessionCapacityCard();
-        // Restored tabs are metadata only. Their game workers and surfaces are
-        // resumed lazily when the user opens a tab, avoiding cold-start ANRs.
-        applyGamePresentation();
-        applyActiveSurface();
+        showPage(PAGE_PROFILES);
+    }
+
+    private LinearLayout buildAccountActionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER);
+        bar.setPadding(0, dp(2), 0, dp(4));
+
+        Button setup = toolbarButton("Setup", Color.rgb(186, 104, 28));
+        setup.setOnClickListener(v -> showPage(PAGE_VAULT));
+        addToolbarItem(bar, setup);
+        Button memory = toolbarButton("Memory", Color.rgb(109, 59, 205));
+        memory.setOnClickListener(v -> showPage(PAGE_TOOLS));
+        addToolbarItem(bar, memory);
+        Button proxy = toolbarButton("Proxy", Color.rgb(0, 126, 170));
+        proxy.setOnClickListener(v -> showProxyInformation(null));
+        addToolbarItem(bar, proxy);
+        Button add = toolbarButton("Add", Color.rgb(25, 155, 82));
+        add.setOnClickListener(v -> showAddProfileDialog());
+        addToolbarItem(bar, add);
+        deleteSelectedButton = toolbarButton("Delete", Color.rgb(190, 42, 48));
+        deleteSelectedButton.setOnClickListener(v -> confirmDeleteSelected());
+        addToolbarItem(bar, deleteSelectedButton);
+        updateDeleteSelectedButton();
+        return bar;
+    }
+
+    private Button toolbarButton(String label, int color) {
+        Button item = button(label, color, FG);
+        item.setTextSize(10);
+        item.setMinWidth(0);
+        item.setMinimumWidth(0);
+        item.setPadding(dp(2), 0, dp(2), 0);
+        item.setSingleLine(true);
+        return item;
+    }
+
+    private void addToolbarItem(LinearLayout parent, Button item) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        parent.addView(item, params);
     }
 
     private LinearLayout buildPersistentSessionDock() {
@@ -372,13 +419,11 @@ public final class MainActivity extends Activity {
     private View buildProfilesPage() {
         ScrollView scroll = createPageScroll();
         LinearLayout body = createPageBody(scroll);
-        addTop(body, buildPageHeading("Profiles", "Create and organize your game accounts."), 0);
-        addTop(body, buildSectionHeader(), 14);
-        addTop(body, buildSummary(0), 12);
+        addTop(body, buildSectionHeader(), 0);
+        addTop(body, buildSummary(0), 9);
         profileCardsContainer = new LinearLayout(this);
         profileCardsContainer.setOrientation(LinearLayout.VERTICAL);
-        addTop(body, profileCardsContainer, 10);
-        refreshProfileCards();
+        addTop(body, profileCardsContainer, 8);
         return scroll;
     }
 
@@ -392,15 +437,14 @@ public final class MainActivity extends Activity {
         vaultGamesContainer = new LinearLayout(this);
         vaultGamesContainer.setOrientation(LinearLayout.VERTICAL);
         addTop(body, vaultGamesContainer, 8);
-        refreshGameVaultCard();
         return scroll;
     }
 
     private View buildToolsPage() {
         ScrollView scroll = createPageScroll();
         LinearLayout body = createPageBody(scroll);
-        addTop(body, buildPageHeading("Tools & Status",
-                "Session controls, storage and engine information."), 0);
+        addTop(body, buildPageHeading("Memory & Tools",
+                "Storage usage, session controls and engine information."), 0);
         addTop(body, buildSessionManagerCard(), 14);
         addTop(body, buildEngineCard(), 12);
         return scroll;
@@ -431,27 +475,47 @@ public final class MainActivity extends Activity {
 
     private void showPage(int page) {
         if (pageContainer == null || page < PAGE_HOME || page > PAGE_TOOLS) return;
+        ensurePageBuilt(page);
         selectedPage = page;
         for (int i = 0; i < pageContainer.getChildCount(); i++) {
             pageContainer.getChildAt(i).setVisibility(i == page ? View.VISIBLE : View.GONE);
         }
-        for (int i = 0; i < navigationItems.length; i++) {
-            TextView item = navigationItems[i];
-            if (item == null) continue;
-            boolean selected = i == page;
-            item.setTextColor(selected ? FG : MUTED);
-            item.setBackground(roundRect(selected ? ACCENT : PANEL, dp(12)));
+        if (accountActionBar != null) {
+            accountActionBar.setVisibility(page == PAGE_PROFILES
+                    && !tabController.isMaximized() ? View.VISIBLE : View.GONE);
         }
-        if (page == PAGE_HOME) {
+        if (pageBackButton != null) {
+            pageBackButton.setVisibility(page != PAGE_PROFILES
+                    && !tabController.isMaximized() ? View.VISIBLE : View.GONE);
+        }
+        if (page == PAGE_HOME || page == PAGE_PROFILES) {
             refreshTabs();
             refreshHomeOverview();
-        } else if (page == PAGE_PROFILES) {
             refreshProfileCards();
         } else if (page == PAGE_VAULT) {
             refreshGameVaultCard();
         } else if (page == PAGE_TOOLS) {
             refreshSessionCapacityCard();
         }
+        applyGamePresentation();
+    }
+
+    private void ensurePageBuilt(int page) {
+        if (pageBuilt[page]) return;
+        View content;
+        if (page == PAGE_PROFILES) {
+            content = buildProfilesPage();
+        } else if (page == PAGE_VAULT) {
+            content = buildVaultPage();
+        } else if (page == PAGE_TOOLS) {
+            content = buildToolsPage();
+        } else {
+            content = new View(this);
+        }
+        pageContainer.removeViewAt(page);
+        pageContainer.addView(content, page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pageBuilt[page] = true;
     }
 
     private View buildGameVaultCard() {
@@ -826,6 +890,7 @@ public final class MainActivity extends Activity {
 
     private void refreshSessionCapacityCard() {
         if (activeSessionSummary == null || sessionProcessManager == null) return;
+        refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
         int active = sessionProcessManager.getReservedSessionCount();
         activeSessionSummary.setText(getString(R.string.session_active_count, active));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
@@ -915,57 +980,44 @@ public final class MainActivity extends Activity {
     private View buildSectionHeader() {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
-
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = text("Saved profiles", 18, FG, true);
+        TextView heading = text("ACCOUNT LIST", 14, FG, true);
         titleRow.addView(heading, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button add = button("+ Add profile", ACCENT, FG);
-        add.setOnClickListener(v -> showAddProfileDialog());
-        titleRow.addView(add);
+        Button backup = compactAction("Import backup", PANEL_ALT, FG);
+        backup.setOnClickListener(v -> openBackupImporter());
+        titleRow.addView(backup, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
         section.addView(titleRow);
-
-        LinearLayout secondary = new LinearLayout(this);
-        Button importBackup = button("Import backup", PANEL_ALT, FG);
-        importBackup.setOnClickListener(v -> openBackupImporter());
-        secondary.addView(importBackup, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        groupFilterButton = button(activeGroupFilter.isEmpty() ? "All groups" : activeGroupFilter,
-                PANEL_ALT, FG);
-        groupFilterButton.setOnClickListener(v -> showGroupFilterDialog());
-        LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
-        groupParams.leftMargin = dp(8);
-        secondary.addView(groupFilterButton, groupParams);
-        addTop(section, secondary, 9);
 
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        EditText search = input("Search account, game, IGN or group");
-        search.setContentDescription("Search saved profiles");
+        EditText search = input("Search account, game or IGN");
         search.setText(profileSearchQuery);
         search.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-            @Override
-            public void onTextChanged(CharSequence value, int start, int before, int count) { }
-            @Override
-            public void afterTextChanged(Editable value) {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable value) {
                 profileSearchQuery = value == null ? "" : value.toString();
                 visibleProfileCount = 20;
                 refreshProfileCards();
             }
         });
-        searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
-
-        profileSortButton = button(getString(R.string.profile_sort_button,
+        searchRow.addView(search, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        profileSortButton = compactAction(getString(R.string.profile_sort_button,
                 profileSortMode.getShortLabel()), PANEL_ALT, FG);
-        profileSortButton.setContentDescription("Sort saved profiles");
         profileSortButton.setOnClickListener(v -> showProfileSortDialog());
         LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-        sortParams.leftMargin = dp(8);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        sortParams.leftMargin = dp(6);
         searchRow.addView(profileSortButton, sortParams);
-        addTop(section, searchRow, 8);
+        addTop(section, searchRow, 7);
+
+        groupFilterButton = compactAction(activeGroupFilter.isEmpty()
+                ? "All groups" : activeGroupFilter, PANEL_ALT, FG);
+        groupFilterButton.setOnClickListener(v -> showGroupFilterDialog());
+        addTop(section, groupFilterButton, 6);
         return section;
     }
 
@@ -995,14 +1047,43 @@ public final class MainActivity extends Activity {
     private View buildSummary(int count) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(13), dp(14), dp(13));
-        row.setBackground(roundRect(PANEL_ALT, dp(14)));
-        TextView label = text("TOTAL SAVED PROFILES", 10, MUTED, true);
-        row.addView(label, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        profileCountView = text(String.valueOf(count), 18, FG, true);
-        row.addView(profileCountView);
+        row.setPadding(dp(8), dp(9), dp(8), dp(9));
+        row.setBackground(roundRect(PANEL_ALT, dp(12)));
+        profileCountView = text(String.valueOf(count), 17, Color.rgb(222, 190, 111), true);
+        openTabsCountView = text("0", 17, FG, true);
+        allocatedWorkersCountView = text("0", 17, Color.rgb(78, 190, 232), true);
+        addSummaryMetric(row, "ACCOUNTS", profileCountView);
+        addSummaryMetric(row, "OPEN TABS", openTabsCountView);
+        addSummaryMetric(row, "WORKERS", allocatedWorkersCountView);
         return row;
+    }
+
+    private void addSummaryMetric(LinearLayout parent, String label, TextView value) {
+        LinearLayout metric = new LinearLayout(this);
+        metric.setOrientation(LinearLayout.VERTICAL);
+        metric.setGravity(Gravity.CENTER);
+        metric.addView(value);
+        TextView caption = text(label, 8, MUTED, true);
+        caption.setGravity(Gravity.CENTER);
+        addTop(metric, caption, 2);
+        parent.addView(metric, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+
+    private void refreshCompactSummary(int accountCount) {
+        if (profileCountView != null) profileCountView.setText(String.valueOf(accountCount));
+        if (openTabsCountView != null) openTabsCountView.setText(String.valueOf(tabController.size()));
+        if (allocatedWorkersCountView != null && sessionProcessManager != null) {
+            allocatedWorkersCountView.setText(String.valueOf(sessionProcessManager.getReservedSessionCount()));
+        }
+    }
+
+    private void updateDeleteSelectedButton() {
+        if (deleteSelectedButton == null) return;
+        int selected = selectedProfileIds.size();
+        deleteSelectedButton.setText(selected == 0 ? "Delete" : "Delete (" + selected + ")");
+        deleteSelectedButton.setEnabled(selected > 0);
+        deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
     }
 
     private View buildEmptyState() {
@@ -1020,22 +1101,68 @@ public final class MainActivity extends Activity {
     }
 
     private View buildProfileCard(AccountProfile profile) {
-        LinearLayout card = panel();
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = text(profile.displayName, 16, FG, true);
-        heading.addView(name, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(9), dp(8), dp(9), dp(8));
+        card.setBackground(roundRect(PANEL_ALT, dp(12)));
 
         SessionLanePool.Lane currentLane = sessionProcessManager.findLane(profile.id);
         boolean live = currentLane != null && sessionProcessManager.isProcessAlive(currentLane);
         boolean paused = sessionControlStore.isPaused(profile.id);
-        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "SAVED",
-                9, live ? (paused ? GOLD : Color.rgb(116, 214, 157)) : MUTED, true);
-        status.setPadding(dp(8), dp(5), dp(8), dp(5));
-        status.setBackground(roundRect(PANEL_ALT, dp(18)));
+        boolean openTab = tabController.isOpen(profile.id);
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        CheckBox select = new CheckBox(this);
+        select.setText("");
+        select.setContentDescription("Select " + profile.displayName);
+        select.setChecked(selectedProfileIds.contains(profile.id));
+        select.setOnCheckedChangeListener((buttonView, checked) -> {
+            if (checked) selectedProfileIds.add(profile.id);
+            else selectedProfileIds.remove(profile.id);
+            updateDeleteSelectedButton();
+        });
+        heading.addView(select, new LinearLayout.LayoutParams(dp(32), dp(34)));
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = text("#" + profile.id + "  " + profile.displayName, 14, FG, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        labels.addView(name);
+        String subline = profile.gameTitle;
+        if (!profile.inGameName.isEmpty()) subline += "  ·  " + profile.inGameName;
+        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
+            subline += "  ·  " + profile.groupName.trim();
+        }
+        TextView details = text(subline, 10, MUTED, false);
+        details.setSingleLine(true);
+        details.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        addTop(labels, details, 2);
+        labels.setOnClickListener(v -> showProfileActionsDialog(profile));
+        labels.setOnLongClickListener(v -> {
+            showProfileActionsDialog(profile);
+            return true;
+        });
+        heading.addView(labels, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        int statusColor = live
+                ? (paused ? GOLD : Color.rgb(116, 214, 157))
+                : MUTED;
+        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "CLOSED",
+                8, statusColor, true);
+        status.setPadding(dp(6), dp(4), dp(6), dp(4));
+        status.setBackground(roundRect(PANEL, dp(12)));
         heading.addView(status);
         card.addView(heading);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        Button proxy = compactAction("Proxy", PANEL, MUTED);
+        proxy.setOnClickListener(v -> showProxyInformation(profile));
+        addProfileAction(actions, proxy, 0.9f);
 
         VaultGame vaultGame = null;
         if (profile.hasPrivateJarCopy()) {
@@ -1044,43 +1171,78 @@ public final class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         boolean gameReady = vaultGame != null && vaultGame.isSelectable();
-        addTop(card, text(profile.gameTitle, 13, MUTED, false), 5);
-        if (!profile.inGameName.isEmpty()) {
-            addTop(card, text("IGN: " + profile.inGameName, 11, MUTED, false), 3);
-        }
-        if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
-            addTop(card, text(profile.groupName, 10, GOLD, true), 3);
-        }
-        int crashCount = sessionHealthStore.getCrashCount(profile.id);
-        if (crashCount > 0) {
-            addTop(card, text("RECOVERIES: " + sessionHealthStore.getRecoveryCount(profile.id)
-                    + "  ·  CRASHES: " + crashCount, 10, MUTED, true), 3);
-        }
-        String gameStatus = gameReady
-                ? getString(R.string.profile_vault_ready, vaultGame.asset.fileName,
-                        formatSize(vaultGame.asset.sizeBytes))
-                : profile.hasPrivateJarCopy()
-                    ? getString(R.string.profile_vault_needs_conversion, profile.jarFileName)
-                    : getString(R.string.profile_no_vault_game);
-        addTop(card, text(gameStatus, 10, gameReady ? GOLD : MUTED, true), 8);
-
-        Button primary = button(gameReady
-                ? (paused ? "Resume game" : (live ? "Open game tab" : "Launch game"))
-                : (profile.hasPrivateJarCopy() ? "Convert old game & launch" : "Choose a game"),
-                ACCENT, FG);
-        primary.setOnClickListener(v -> {
-            if (gameReady || profile.hasPrivateJarCopy()) {
-                launchProfile(profile);
-            } else {
-                showVaultGamePicker(game -> selectVaultGameForProfile(profile.id, game));
-            }
+        String openLabel = gameReady ? (live ? "Open" : "Launch")
+                : (profile.hasPrivateJarCopy() ? "Convert" : "Setup");
+        Button open = compactAction(openLabel, ACCENT, FG);
+        open.setOnClickListener(v -> {
+            if (gameReady || profile.hasPrivateJarCopy()) launchProfile(profile);
+            else showVaultGamePicker(game -> selectVaultGameForProfile(profile.id, game));
         });
-        addTop(card, primary, 8);
+        addProfileAction(actions, open, 1.05f);
 
-        Button manage = button("Manage profile", PANEL_ALT, FG);
-        manage.setOnClickListener(v -> showProfileActionsDialog(profile));
-        addTop(card, manage, 7);
+        Button close = compactAction(live || openTab ? "Close" : "Closed",
+                live || openTab ? Color.rgb(73, 86, 105) : PANEL, FG);
+        close.setEnabled(live || openTab);
+        close.setAlpha(live || openTab ? 1f : 0.62f);
+        close.setOnClickListener(v -> closeProfileSession(profile.id));
+        addProfileAction(actions, close, 0.95f);
+
+        addTop(card, actions, 5);
+
+        card.setOnLongClickListener(v -> {
+            showProfileActionsDialog(profile);
+            return true;
+        });
         return card;
+    }
+
+    private Button compactAction(String label, int background, int foreground) {
+        Button item = button(label, background, foreground);
+        item.setTextSize(10);
+        item.setMinWidth(0);
+        item.setMinimumWidth(0);
+        item.setPadding(dp(1), 0, dp(1), 0);
+        item.setSingleLine(true);
+        item.setMinHeight(dp(34));
+        item.setMinimumHeight(dp(34));
+        return item;
+    }
+
+    private void addProfileAction(LinearLayout parent, Button item, float weight) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), weight);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        parent.addView(item, params);
+    }
+
+    private void showProxyInformation(AccountProfile profile) {
+        String target = profile == null ? "Proxy settings" : "Proxy for " + profile.displayName;
+        new AlertDialog.Builder(this)
+                .setTitle(target)
+                .setMessage("Proxy routing is not implemented in this J2ME Hub build yet. No proxy is being applied to this account.")
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void closeProfileSession(long profileId) {
+        if (tabController.isOpen(profileId)) {
+            closeProfileTab(profileId);
+            refreshProfileCards();
+            return;
+        }
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        long generation = lane == null ? 0L
+                : sessionProcessManager.getGeneration(lane, profileId);
+        sessionRecoveryStore.markStopped(profileId);
+        sessionControlStore.clear(profileId);
+        attachedSessionSurfaces.remove(profileId);
+        resetSessionSurface(profileId);
+        Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+        sendBroadcast(close);
+        refreshTabs();
+        refreshProfileCards();
     }
 
     private void showProfileActionsDialog(AccountProfile profile) {
@@ -1155,7 +1317,7 @@ public final class MainActivity extends Activity {
         }
         if (activateTab) {
             tabController.maximize(profile.id);
-            showPage(PAGE_HOME);
+            showPage(PAGE_PROFILES);
         }
         persistTabState();
         refreshTabs();
@@ -1344,7 +1506,7 @@ public final class MainActivity extends Activity {
         applyActiveSurface();
     }
 
-        private void restoreTabState() {
+    private void restoreTabState() {
         android.content.SharedPreferences prefs =
                 getSharedPreferences(TAB_PREFS, MODE_PRIVATE);
         String encoded = prefs.getString(TAB_LIST_KEY, "[]");
@@ -1390,12 +1552,17 @@ public final class MainActivity extends Activity {
         applyActiveSurface();
         refreshSessionCapacityCard();
         refreshHomeOverview();
+        refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
     }
 
     private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
-        if (profileCountView != null) profileCountView.setText(String.valueOf(allProfiles.size()));
+        java.util.HashSet<Long> existingIds = new java.util.HashSet<>();
+        for (AccountProfile profile : allProfiles) existingIds.add(profile.id);
+        selectedProfileIds.retainAll(existingIds);
+        refreshCompactSummary(allProfiles.size());
+        updateDeleteSelectedButton();
         if (homeProfilesValue != null) homeProfilesValue.setText(String.valueOf(allProfiles.size()));
         profileCardsContainer.removeAllViews();
 
@@ -1454,7 +1621,7 @@ public final class MainActivity extends Activity {
     private void selectProfileTab(long profileId) {
         if (!tabController.maximize(profileId)) return;
         persistTabState();
-        showPage(PAGE_HOME);
+        showPage(PAGE_PROFILES);
         refreshTabs();
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
@@ -1570,6 +1737,14 @@ public final class MainActivity extends Activity {
         if (pageContainer != null) pageContainer.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (bottomNavigation != null) {
             bottomNavigation.setVisibility(maximized ? View.GONE : View.VISIBLE);
+        }
+        if (accountActionBar != null) {
+            accountActionBar.setVisibility(!maximized && selectedPage == PAGE_PROFILES
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (pageBackButton != null) {
+            pageBackButton.setVisibility(!maximized && selectedPage != PAGE_PROFILES
+                    ? View.VISIBLE : View.GONE);
         }
         if (sessionModeButton != null) {
             sessionModeButton.setText(maximized ? "MINIMIZE" : "MAXIMIZE");
@@ -2113,7 +2288,7 @@ public final class MainActivity extends Activity {
         if (profile == null) return;
         tabController.maximize(profile.id);
         persistTabState();
-        showPage(PAGE_HOME);
+        showPage(PAGE_PROFILES);
         refreshTabs();
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
@@ -2306,18 +2481,47 @@ public final class MainActivity extends Activity {
                 bytes / (1024.0 * 1024.0));
     }
 
+    private void confirmDeleteSelected() {
+        ArrayList<Long> selected = new ArrayList<>(selectedProfileIds);
+        if (selected.isEmpty()) {
+            Toast.makeText(this, "Select one or more accounts first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Delete selected accounts?")
+                .setMessage("Remove " + selected.size()
+                        + " selected profile(s) from this device? Game Vault files are kept.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    for (Long profileId : selected) {
+                        AccountProfile profile = findProfile(profileId);
+                        if (profile != null) removeProfile(profile);
+                    }
+                    selectedProfileIds.clear();
+                    refreshProfileCards();
+                })
+                .show();
+    }
+
+    private void removeProfile(AccountProfile profile) {
+        com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
+        closeProfileSession(profile.id);
+        com.trg.j2mehub.runtime.MacroStore.clearProfile(this, profile.id);
+        sessionHealthStore.clear(profile.id);
+        sessionControlStore.clear(profile.id);
+        sessionRecoveryStore.markStopped(profile.id);
+        accountStore.delete(profile.id);
+        selectedProfileIds.remove(profile.id);
+    }
+
     private void confirmDelete(AccountProfile profile) {
         new AlertDialog.Builder(this)
                 .setTitle("Remove profile?")
-                .setMessage("Remove '" + profile.displayName +
-                        "' from this device? This does not delete the original JAR file.")
+                .setMessage("Remove '" + profile.displayName
+                        + "' from this device? The Game Vault game and its original JAR are kept.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove", (dialog, which) -> {
-                    com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
-                    closeProfileTab(profile.id);
-                    com.trg.j2mehub.runtime.MacroStore.clearProfile(this, profile.id);
-                    sessionHealthStore.clear(profile.id);
-                    accountStore.delete(profile.id);
+                    removeProfile(profile);
                     refreshProfileCards();
                 })
                 .show();
