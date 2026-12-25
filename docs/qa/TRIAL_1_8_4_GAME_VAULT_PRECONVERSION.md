@@ -62,7 +62,7 @@ Do not mark an item passed without installing Trial 1.8.4 and performing the act
 | Launch a legacy raw-JAR profile | One-time Vault conversion occurs; next launch reuses it | NOT RUN |
 | Browse Vault after app restart | Source JAR, converted metadata and Ready status persist | NOT RUN |
 | Delete a Vault game assigned to a profile | Delete is refused with the assigned profile identified | NOT RUN |
-| Delete an unassigned Vault game | Its source and converted files are removed | NOT RUN |
+| Delete an unassigned Vault game | Its source and converted files are removed only when no worker is reserved | NOT RUN |
 | Clean temporary Vault files | Stale temporary files are removed; valid source and converted games remain | NOT RUN |
 | Launch 2–6 profiles and inspect Recent Apps | One J2ME Hub task/card remains; profile workers remain separate | NOT RUN |
 | Time one launch using an already-converted Vault game | Record measured launch time; no dex conversion and no converted-file copy occur | NOT RUN |
