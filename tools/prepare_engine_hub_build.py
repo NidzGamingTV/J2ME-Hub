@@ -59,11 +59,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 17", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 18", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.5"',
+        '        versionName = "0.8.0-trial1.8.6"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,10 +79,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial185"',
+        '            applicationIdSuffix = ".trial186"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.5", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.6", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -136,9 +136,12 @@ def patch_manifest() -> None:
         ("Four", ":hub_session_four"),
         ("Five", ":hub_session_five"),
         ("Six", ":hub_session_six"),
+    ) + tuple(
+        (f"{index:02d}", f":hub_session_{index:02d}")
+        for index in range(7, 33)
     )
-    if len(worker_lanes) != 6 or len({process for _, process in worker_lanes}) != 6:
-        raise RuntimeError("The six worker lanes must have unique process names.")
+    if len(worker_lanes) != 32 or len({process for _, process in worker_lanes}) != 32:
+        raise RuntimeError("All 32 worker lanes must have unique process names.")
 
     for lane, process in worker_lanes:
         worker_source = ROOT / "engine-overlay" / "java" / "javax" / "microedition" / "shell" / f"Session{lane}Activity.java"
