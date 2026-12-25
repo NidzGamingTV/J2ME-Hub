@@ -9,7 +9,7 @@ import org.junit.Test;
 public final class ProfileSettingsTest {
     @Test
     public void settingsRoundTripWithoutLosingPerGameValues() {
-        ProfileSettings original = new ProfileSettings(30, 0.75f, false, true, 55, "LANDSCAPE");
+        ProfileSettings original = new ProfileSettings(30, 0.75f, false, true, 55, "LANDSCAPE", "29=62,22=66");
         ProfileSettings restored = ProfileSettings.decode(original.encode());
 
         assertEquals(30, restored.targetFps);
@@ -18,6 +18,7 @@ public final class ProfileSettingsTest {
         assertTrue(restored.keepScreenOn);
         assertEquals(55, restored.buttonOpacity);
         assertEquals("LANDSCAPE", restored.orientation);
+        assertEquals("29=62,22=66", restored.keymap);
     }
 
     @Test
@@ -27,6 +28,13 @@ public final class ProfileSettingsTest {
         assertEquals(1.0f, settings.renderScale, 0.001f);
         assertEquals(10, settings.buttonOpacity);
         assertEquals("AUTO", settings.orientation);
+    }
+
+    @Test
+    public void invalidKeymapStringIsDiscarded() {
+        ProfileSettings settings = new ProfileSettings(20, 0.85f, true, false,
+                75, "AUTO", "29=62;../../bad");
+        assertEquals("", settings.keymap);
     }
 
     @Test
