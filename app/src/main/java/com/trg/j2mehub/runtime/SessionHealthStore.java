@@ -16,13 +16,17 @@ public final class SessionHealthStore {
 
     public void markStarted(long profileId) {
         if (profileId <= 0L) return;
-        preferences.edit().putLong(key(profileId, "last_start"), System.currentTimeMillis())
-                .putBoolean(key(profileId, "ever_started"), true).apply();
+        preferences.edit().putLong(key(profileId, "last_start"), System.currentTimeMillis()).apply();
     }
 
     public void markReady(long profileId) {
         if (profileId <= 0L) return;
-        preferences.edit().putLong(key(profileId, "last_ready"), System.currentTimeMillis()).apply();
+        preferences.edit().putLong(key(profileId, "last_ready"), System.currentTimeMillis())
+                .putBoolean(key(profileId, "ever_started"), true).apply();
+    }
+
+    public long getLastStart(long profileId) {
+        return profileId > 0L ? preferences.getLong(key(profileId, "last_start"), 0L) : 0L;
     }
 
     public void markCleanExit(long profileId) {
