@@ -10,17 +10,18 @@ import org.junit.Test;
 
 public final class SessionLanePoolTest {
     @Test
-    public void reservesSixDifferentProfilesInSixSeparateWorkerLanes() {
+    public void reservesMoreThanSixProfilesInDistinctWorkerProcesses() {
         SessionLanePool pool = new SessionLanePool();
         SessionLanePool.Lane[] lanes = SessionLanePool.Lane.values();
 
+        assertEquals(32, pool.getCapacity());
         for (int i = 0; i < lanes.length; i++) {
             assertEquals(lanes[i], pool.acquire(101L + i));
             assertEquals(lanes[i], pool.findLane(101L + i));
         }
 
-        assertEquals(6, pool.getCapacity());
-        assertEquals(6, pool.getReservedCount());
+        assertEquals(32, pool.getReservedCount());
+        assertEquals(0, pool.getCapacity() - pool.getReservedCount());
     }
 
     @Test
@@ -33,14 +34,14 @@ public final class SessionLanePoolTest {
     }
 
     @Test
-    public void rejectsSeventhProfileUntilALaneIsReleased() {
+    public void reusesReleasedWorkerAfterAllConfiguredWorkersAreReserved() {
         SessionLanePool pool = new SessionLanePool();
-        for (int i = 0; i < 6; i++) pool.acquire(101L + i);
+        for (int i = 0; i < 32; i++) pool.acquire(101L + i);
 
-        assertThrows(IllegalStateException.class, () -> pool.acquire(707L));
+        assertThrows(IllegalStateException.class, () -> pool.acquire(999L));
         assertTrue(pool.release(SessionLanePool.Lane.PRIMARY, 101L));
-        assertEquals(SessionLanePool.Lane.PRIMARY, pool.acquire(707L));
-        assertEquals(6, pool.getReservedCount());
+        assertEquals(SessionLanePool.Lane.PRIMARY, pool.acquire(999L));
+        assertEquals(32, pool.getReservedCount());
     }
 
     @Test
@@ -61,12 +62,12 @@ public final class SessionLanePoolTest {
             assertTrue(processes.add(lane.getProcessSuffix()));
             assertTrue(activities.add(lane.getWorkerActivityClassName()));
         }
-        assertEquals(6, processes.size());
-        assertEquals(6, activities.size());
+        assertEquals(32, processes.size());
+        assertEquals(32, activities.size());
     }
 
     @Test
-    public void eachLaneMapsToItsExpectedAndroidWorkerProcessAndActivity() {
+    public void legacySixLanesKeepTheirExistingAndroidWorkerIdentities() {
         assertEquals(":hub_session_one", SessionLanePool.Lane.PRIMARY.getProcessSuffix());
         assertEquals("javax.microedition.shell.SessionOneActivity",
                 SessionLanePool.Lane.PRIMARY.getWorkerActivityClassName());
@@ -85,5 +86,16 @@ public final class SessionLanePoolTest {
         assertEquals(":hub_session_six", SessionLanePool.Lane.SENARY.getProcessSuffix());
         assertEquals("javax.microedition.shell.SessionSixActivity",
                 SessionLanePool.Lane.SENARY.getWorkerActivityClassName());
+    }
+
+    @Test
+    public void expandedWorkersHaveStableProcessAndActivityNames() {
+        SessionLanePool.Lane[] lanes = SessionLanePool.Lane.values();
+        for (int i = 6; i < lanes.length; i++) {
+            String suffix = String.format(java.util.Locale.US, "%02d", i + 1);
+            assertEquals(":hub_session_" + suffix, lanes[i].getProcessSuffix());
+            assertEquals("javax.microedition.shell.Session" + suffix + "Activity",
+                    lanes[i].getWorkerActivityClassName());
+        }
     }
 }
