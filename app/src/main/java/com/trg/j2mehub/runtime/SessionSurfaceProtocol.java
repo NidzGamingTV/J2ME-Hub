@@ -17,6 +17,7 @@ public final class SessionSurfaceProtocol {
     public static final String ACTION_RESUME_SESSION = "com.trg.j2mehub.surface.RESUME_SESSION";
     public static final String ACTION_APPLY_SETTINGS = "com.trg.j2mehub.surface.APPLY_SETTINGS";
     public static final String EXTRA_TARGET_FPS = "com.trg.j2mehub.surface.TARGET_FPS";
+    public static final String EXTRA_BACKGROUND = "com.trg.j2mehub.surface.BACKGROUND";
     public static final String EXTRA_RENDER_SCALE = "com.trg.j2mehub.surface.RENDER_SCALE";
     public static final String EXTRA_KEEP_SCREEN_ON = "com.trg.j2mehub.surface.KEEP_SCREEN_ON";
     public static final String EXTRA_BUTTON_OPACITY = "com.trg.j2mehub.surface.BUTTON_OPACITY";
