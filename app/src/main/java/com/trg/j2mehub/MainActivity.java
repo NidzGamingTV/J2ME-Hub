@@ -91,6 +91,7 @@ public final class MainActivity extends Activity {
     private long backupTargetProfileId = -1L;
     private SessionProcessManager sessionProcessManager;
     private SessionRecoveryStore sessionRecoveryStore;
+    private com.trg.j2mehub.runtime.SessionHealthStore sessionHealthStore;
     private PerformanceSettingsStore performanceSettingsStore;
     private com.trg.j2mehub.runtime.SessionControlStore sessionControlStore;
     private DevicePerformanceMonitor performanceMonitor;
@@ -124,6 +125,7 @@ public final class MainActivity extends Activity {
         engineBridge = new IntegratedJ2meEngineBridge();
         sessionProcessManager = new SessionProcessManager(this);
         sessionRecoveryStore = new SessionRecoveryStore(this);
+        sessionHealthStore = new com.trg.j2mehub.runtime.SessionHealthStore(this);
         performanceSettingsStore = new PerformanceSettingsStore(this);
         performanceMonitor = new DevicePerformanceMonitor(this);
         sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
@@ -487,6 +489,11 @@ public final class MainActivity extends Activity {
         if (profile.groupName != null && !profile.groupName.trim().isEmpty()) {
             addTop(card, text("GROUP: " + profile.groupName, 10, GOLD, true), 3);
         }
+        int crashCount = sessionHealthStore.getCrashCount(profile.id);
+        if (crashCount > 0) {
+            addTop(card, text("RECOVERIES: " + sessionHealthStore.getRecoveryCount(profile.id)
+                    + "  ·  CRASHES: " + crashCount, 10, MUTED, true), 3);
+        }
         String jarStatus = profile.hasPrivateJarCopy()
                 ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
                 : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
@@ -604,6 +611,7 @@ public final class MainActivity extends Activity {
         }
 
         sessionRecoveryStore.markRunning(profile.id);
+        sessionHealthStore.markStarted(profile.id);
         SurfaceView profileSurface = getOrCreateSessionSurface(profile.id);
         if (!readySessionSurfaces.contains(profile.id)
                 || com.trg.j2mehub.runtime.SessionSurfaceCompat.getHostToken(profileSurface) == null) {
@@ -1062,6 +1070,10 @@ public final class MainActivity extends Activity {
         }
         com.trg.j2mehub.runtime.SessionSurfaceCompat.mount(targetSurface, nextPackage);
         sessionRecoveryStore.markRunning(profileId);
+        sessionHealthStore.markReady(profileId);
+        if (sessionHealthStore.needsRecoveryAcknowledgement(profileId)) {
+            sessionHealthStore.markRecovered(profileId);
+        }
         attachedSessionSurfaces.add(profileId);
         if (sessionControlStore.isPaused(profileId)) {
             setSessionPaused(profileId, true);
@@ -1632,6 +1644,7 @@ public final class MainActivity extends Activity {
                     com.trg.j2mehub.runtime.ScheduledLaunchScheduler.cancel(this, profile.id);
                     closeProfileTab(profile.id);
                     com.trg.j2mehub.runtime.MacroStore.clearProfile(this, profile.id);
+                    sessionHealthStore.clear(profile.id);
                     accountStore.delete(profile.id);
                     refreshProfileCards();
                 })
