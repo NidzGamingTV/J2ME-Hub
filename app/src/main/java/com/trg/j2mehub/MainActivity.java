@@ -239,7 +239,7 @@ public final class MainActivity extends Activity {
         if (capacitySummary == null || sessionProcessManager == null) return;
         int active = sessionProcessManager.getReservedSessionCount();
         int capacity = SessionLanePool.Lane.values().length;
-        capacitySummary.setText(active + "/" + capacity + " LIVE WORKER SLOTS IN USE");
+        capacitySummary.setText(getString(R.string.session_capacity_summary, active, capacity));
         long vaultBytes = com.trg.j2mehub.data.VaultStorageManager.getVaultBytes(this);
         long sessionBytes = com.trg.j2mehub.data.VaultStorageManager.getSessionBytes(this);
         if (storageSummary != null) {
