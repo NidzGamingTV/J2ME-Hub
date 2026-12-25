@@ -1943,7 +1943,15 @@ public final class MainActivity extends Activity {
         if (sessionControlStore.isPaused(profileId)) {
             setSessionPaused(profileId, true);
         }
-        if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
+        if (tabController.isMaximized(profileId)
+                && profileId == tabController.getActiveProfileId()) {
+            // The foreground ID may already have changed before the new child
+            // surface was ready. Reapply its foreground FPS/settings now that
+            // the SurfacePackage is mounted, without touching other workers.
+            appliedSessionSettings.remove(profileId);
+            dispatchEffectiveProfileSettings(profileId, true);
+            applyActiveSurface();
+        }
 
         return true;
     }
