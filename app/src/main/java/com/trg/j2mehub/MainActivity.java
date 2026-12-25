@@ -142,6 +142,8 @@ public final class MainActivity extends Activity {
         DevicePerformanceProfile device = performanceMonitor.snapshot();
         temporaryLowMemoryPressure = device.getAvailableRamMb() < 640L
                 || device.thermalStatus >= 3;
+        if (temporaryLowMemoryPressure) dispatchAdaptiveThrottle();
+        else applyActiveSurface();
         refreshPerformanceCard();
         recoverOpenSessions();
     }
@@ -550,6 +552,9 @@ public final class MainActivity extends Activity {
                     paused ? ACCENT : PANEL_ALT, FG);
             pause.setOnClickListener(v -> setSessionPaused(profile.id, !paused));
             addTop(card, pause, 6);
+            Button restart = button("Restart game session", PANEL_ALT, FG);
+            restart.setOnClickListener(v -> confirmRestartSession(profile));
+            addTop(card, restart, 6);
         }
         return card;
     }
@@ -1466,6 +1471,58 @@ public final class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    private void confirmRestartSession(AccountProfile profile) {
+        new AlertDialog.Builder(this)
+                .setTitle("Restart game session?")
+                .setMessage("Only this profile's game worker will restart. Its saved profile, JAR and RMS data will be kept.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Restart", (dialog, which) -> restartProfileSession(profile))
+                .show();
+    }
+
+    private void restartProfileSession(AccountProfile profile) {
+        if (profile == null) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
+        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
+            launchProfile(profile, false);
+            return;
+        }
+        long generation = sessionProcessManager.getGeneration(lane, profile.id);
+        sessionRecoveryStore.markStopped(profile.id);
+        sessionControlStore.clear(profile.id);
+        attachedSessionSurfaces.remove(profile.id);
+        resetSessionSurface(profile.id);
+
+        Intent close = new Intent(SessionSurfaceProtocol.ACTION_CLOSE_SESSION)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profile.id)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
+        sendBroadcast(close);
+        refreshTabs();
+
+        waitForWorkerExitAndRestart(profile.id, 0);
+    }
+
+    private void waitForWorkerExitAndRestart(long profileId, int attempt) {
+        if (isFinishing() || isDestroyed()) return;
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        boolean alive = lane != null && sessionProcessManager.isProcessAlive(lane);
+        if (!alive) {
+            AccountProfile profile = findProfile(profileId);
+            if (profile != null) {
+                launchProfile(profile, false);
+            }
+            return;
+        }
+        if (attempt >= 40) {
+            Toast.makeText(this,
+                    "Previous worker is still shutting down. Retry the restart from this profile.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        mainHandler.postDelayed(() -> waitForWorkerExitAndRestart(profileId, attempt + 1), 250L);
     }
 
     private void setSessionPaused(long profileId, boolean paused) {
