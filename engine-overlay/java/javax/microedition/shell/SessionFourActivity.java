@@ -42,6 +42,9 @@ public final class SessionFourActivity extends MicroActivity {
             } else if (SessionSurfaceProtocol.ACTION_RESUME_SESSION.equals(intent.getAction())) {
                 MidletThread.resumeApp();
             } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {
+                if (macroRuntime != null) {
+                    macroRuntime.setKeyMap(intent.getStringExtra(SessionSurfaceProtocol.EXTRA_KEYMAP));
+                }
                 applyHubProfileSettings(
                         intent.getIntExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, 0),
                         intent.getFloatExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, 1.0f),
@@ -84,7 +87,8 @@ public final class SessionFourActivity extends MicroActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        boolean handled = super.dispatchKeyEvent(event);
+        KeyEvent mapped = macroRuntime == null ? event : macroRuntime.remap(event);
+        boolean handled = super.dispatchKeyEvent(mapped);
         if (macroRuntime != null) macroRuntime.observe(event);
         return handled;
     }
@@ -108,6 +112,9 @@ public final class SessionFourActivity extends MicroActivity {
 
     private void applyCurrentProfileSettings() {
         Intent intent = getIntent();
+        if (macroRuntime != null) {
+            macroRuntime.setKeyMap(intent.getStringExtra(SessionSurfaceProtocol.EXTRA_KEYMAP));
+        }
         applyHubProfileSettings(
                 intent.getIntExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, 0),
                 intent.getFloatExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, 1.0f),
