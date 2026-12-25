@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_JAR = 4101;
     private static final int REQUEST_EXPORT_PROFILE = 4102;
     private static final int REQUEST_IMPORT_BACKUP = 4103;
+    private static final int REQUEST_EXPORT_DIAGNOSTICS = 4104;
     private static final int BG = Color.rgb(9, 11, 16);
     private static final int PANEL = Color.rgb(20, 24, 33);
     private static final int PANEL_ALT = Color.rgb(28, 33, 44);
@@ -209,6 +210,9 @@ public final class MainActivity extends Activity {
         Button settings = button("Performance settings", PANEL_ALT, FG);
         settings.setOnClickListener(v -> showPerformanceSettingsDialog());
         addTop(card, settings, 8);
+        Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
+        diagnostics.setOnClickListener(v -> openDiagnosticsExporter());
+        addTop(card, diagnostics, 6);
         refreshPerformanceCard();
         return card;
     }
@@ -871,6 +875,19 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void openDiagnosticsExporter() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "j2me-hub-diagnostics.txt");
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_DIAGNOSTICS);
+        } catch (Exception error) {
+            Toast.makeText(this, "No document provider is available for diagnostics export.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void openBackupExporter(AccountProfile profile) {
         if (profile == null || !profile.hasPrivateJarCopy()) {
             Toast.makeText(this, "Attach a private JAR before exporting a backup.",
@@ -1055,6 +1072,28 @@ public final class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_DIAGNOSTICS) {
+            Toast.makeText(this, "Preparing diagnostics report...",
+                    Toast.LENGTH_SHORT).show();
+            importExecutor.execute(() -> {
+                try {
+                    java.io.OutputStream output = getContentResolver().openOutputStream(uri, "w");
+                    if (output == null) throw new java.io.IOException("Selected destination is not writable.");
+                    try (java.io.OutputStream stream = output) {
+                        com.trg.j2mehub.runtime.HubDiagnosticsExporter.write(
+                                getApplicationContext(), accountStore, sessionProcessManager,
+                                performanceSettingsStore, stream);
+                    }
+                    mainHandler.post(() -> Toast.makeText(this, "Diagnostics report exported.",
+                            Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    mainHandler.post(() -> Toast.makeText(this,
+                            "Diagnostics export failed: " + safeMessage(error),
+                            Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
         if (requestCode == REQUEST_EXPORT_PROFILE) {
             final long profileId = backupTargetProfileId;
             backupTargetProfileId = -1L;
