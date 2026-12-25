@@ -6,7 +6,7 @@ Trial 1.8.7 continues the Trial 1.8.6 32-worker feature suite and fixes slow col
 
 ### Implemented in this feature suite
 
-- Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). A compact active-game dock stays visible above the page content while users move between sections.
+- Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). The minimized Hub shows the open-tab strip; maximizing a tab hides the Hub pages and gives the game surface the available screen area. Minimizing returns to the Hub without closing the worker.
 - Compact profile cards put launch first and group advanced actions such as game settings, backups, macros, reminders and removal in one Manage profile menu.
 - One Hub launcher task with up to 32 configured isolated J2ME worker processes and embedded game tabs. Each worker is allocated on demand; unused worker processes do not run. Trial 1.8.7 restores tab metadata without eagerly rebuilding every game surface and starts/reattaches only the tab explicitly opened by the user.
 - Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Workers load the immutable converted Vault directory directly; only profile-specific configuration and RMS/data folders are created under each profile session root. A reusable DEX cache is isolated by profile and Vault-game SHA-256, so one worker does not clear another worker's cache.
