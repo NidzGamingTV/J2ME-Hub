@@ -82,6 +82,8 @@ Do not mark any item passed without testing the Trial 1.8.0 APK on the target de
 | Pause/resume one profile | Only that worker pauses/resumes | NOT RUN |
 | Resume all | Every intended session is restored | NOT RUN |
 | Emergency stop all | Workers close; saved profiles/JAR/RMS remain | NOT RUN |
+| Restart a single profile | Only its worker is replaced; data remains | NOT RUN |
+| Close one tab, then receive a delayed old exit event | A newer session for that profile remains alive | NOT RUN |
 | Edit FPS/scale/opacity/orientation/keymap | Changes apply to selected profile only | NOT RUN |
 | Record and replay hardware-key macro | Captured sequence replays in same profile | NOT RUN |
 | Record with virtual keypad touch controls | Determine which touch events are captured | NOT RUN |
@@ -90,6 +92,8 @@ Do not mark any item passed without testing the Trial 1.8.0 APK on the target de
 | Clean unused vault JARs | Only unreferenced JAR copies removed | NOT RUN |
 | Schedule reminder and tap notification | Hub opens target profile | NOT RUN |
 | Export diagnostics | Report opens and contains only described fields | NOT RUN |
+| Crash one worker while others run | Crash count increments and only that profile recovers | NOT RUN |
+| Cancel a scheduled reminder | Reminder is removed and does not notify later | NOT RUN |
 | Six sessions for 15 minutes | No crash, resource mixing or unsafe thermal pressure | NOT RUN |
 
 ## Release gates
