@@ -1,31 +1,31 @@
 # J2ME Hub
 
-## Current development: Trial 1.3.0 — Dynamic six-session runtime
+## Current feature-suite build: Trial 1.8.0
 
-The previous Trial 1.2.1 build was confirmed working by the user with two games hosted inside one J2ME Hub Recent Apps task. Trial 1.3.0 extends the existing isolated-worker model from two fixed lanes to six dynamically allocated worker slots.
+Trial 1.8.0 is the cumulative low-end-focused feature suite built on the user's confirmed working Trial 1.2.1 and CI-validated Trial 1.3.0 single-Hub/six-worker architecture.
 
-- Six independent worker process names and six matching embedded worker Activities are declared by the build overlay.
-- The Hub allocator assigns the next free lane to a profile and reuses that profile's existing lane.
-- All worker Activities remain inside the single Hub task; the Hub MainActivity remains the only launcher/Recent Apps task root.
-- Session state, profile-specific storage, and generation-guarded close/resize/exit IPC are retained.
-- The maximum configured live-session capacity is six. This is a software slot limit, not a guarantee that every device can sustain six active games; memory, game load, and thermal limits determine practical capacity.
-- Trial 1.3.0 uses package suffix `.trial130` and is installed separately from Trial 1.2.1. Keep the working baseline installed.
+### Implemented in this feature suite
 
-The six-session build is a test candidate only until CI and physical-device tests pass. CI passing does not establish six-game device stability, resource/RMS isolation at six sessions, or background continuity.
+- One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
+- Unlimited saved profile library, dynamic hardware-aware concurrency cap, Lite/Balanced/Performance presets, battery-saver and thermal guardrails, and background FPS throttling.
+- Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
+- Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
+- Full profile ZIP backup/restore containing metadata, private JAR, profile settings, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
+- Safe Game Vault maintenance that removes only unreferenced JAR copies and stale import fragments; it never deletes profile session data.
+- Per-profile key macro recording/playback for Android key events delivered to the worker Activity.
+- Scheduled launch reminders that notify the user and open the Hub when tapped.
+- A diagnostics report for device memory, thermal/battery state, worker slots, saved profiles and storage use.
 
+### Compatibility and honest limitations
 
-**Trial 1.0 — Standalone Android foundation**  
-Package: `com.trg.j2mehub`
+- Embedded multi-session game hosting requires Android 11 (API 30) or newer. Older Android versions can open the profile/library UI but cannot launch embedded sessions with this architecture.
+- Six is the configured software maximum, not a guarantee of six stable games on every device. The adaptive limit is intentionally conservative and device-safe concurrency still requires physical testing.
+- Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
+- Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
+- The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible.
+- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_0_FEATURE_SUITE_ACCEPTANCE.md.
 
-J2ME Hub is a new Android application focused on organizing 50+ saved J2ME game account profiles and coordinating multiple game sessions.
-
-## Confirmed product requirements
-
-- 50+ saved account profiles.
-- Hybrid multi-session architecture: saved profiles are unlimited; simultaneous live sessions are bounded by tested device and emulator capacity.
-- Instant tab switching for sessions the engine can safely keep alive.
-- Basic automation target: reconnect, resume, and auto-login only where the game and emulator expose reliable hooks.
-- Modern minimalist dark interface.
+Trial 1.8.0 uses package suffix .trial180 for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the feature-suite build is validated on the device.
 
 ## Implemented in Trial 1.0
 
