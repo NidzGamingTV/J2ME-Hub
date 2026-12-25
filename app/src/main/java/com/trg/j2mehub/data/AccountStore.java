@@ -12,7 +12,7 @@ import java.util.List;
 /** Local profile database. Schema upgrades preserve existing profile and JAR records. */
 public final class AccountStore extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "j2me_hub.db";
-    private static final int DATABASE_VERSION = 2;
+    private static final int DATABASE_VERSION = 3;
     private static final String TABLE = "account_profiles";
 
     public AccountStore(Context context) {
@@ -31,7 +31,9 @@ public final class AccountStore extends SQLiteOpenHelper {
                 "jar_file_path TEXT, " +
                 "jar_file_name TEXT, " +
                 "jar_size_bytes INTEGER NOT NULL DEFAULT 0, " +
-                "created_at INTEGER NOT NULL)");
+                "created_at INTEGER NOT NULL, " +
+                "group_name TEXT NOT NULL DEFAULT '', " +
+                "settings_json TEXT NOT NULL DEFAULT '{}')");
     }
 
     @Override
@@ -43,14 +45,26 @@ public final class AccountStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE " + TABLE +
                     " ADD COLUMN jar_size_bytes INTEGER NOT NULL DEFAULT 0");
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE " + TABLE
+                    + " ADD COLUMN group_name TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE " + TABLE
+                    + " ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}'");
+        }
     }
 
     public long add(String displayName, String gameTitle, String inGameName) {
+        return add(displayName, gameTitle, inGameName, "");
+    }
+
+    public long add(String displayName, String gameTitle, String inGameName, String groupName) {
         ContentValues values = new ContentValues();
         values.put("display_name", AccountProfileRules.normalize(displayName));
         values.put("game_title", AccountProfileRules.normalize(gameTitle));
         values.put("in_game_name", AccountProfileRules.normalize(inGameName));
         values.put("created_at", System.currentTimeMillis());
+        values.put("group_name", AccountProfileRules.normalize(groupName));
+        values.put("settings_json", "{}");
         return getWritableDatabase().insertOrThrow(TABLE, null, values);
     }
 
@@ -60,7 +74,7 @@ public final class AccountStore extends SQLiteOpenHelper {
                 TABLE,
                 new String[]{"_id", "display_name", "game_title", "in_game_name",
                         "jar_uri", "jar_asset_sha256", "jar_file_path",
-                        "jar_file_name", "jar_size_bytes", "created_at"},
+                        "jar_file_name", "jar_size_bytes", "created_at", "group_name", "settings_json"},
                 null, null, null, null, "created_at DESC, _id DESC")) {
             while (cursor.moveToNext()) {
                 profiles.add(new AccountProfile(
@@ -73,10 +87,26 @@ public final class AccountStore extends SQLiteOpenHelper {
                         cursor.isNull(6) ? null : cursor.getString(6),
                         cursor.isNull(7) ? null : cursor.getString(7),
                         cursor.getLong(8),
-                        cursor.getLong(9)));
+                        cursor.getLong(9),
+                        cursor.getString(10),
+                        cursor.getString(11)));
             }
         }
         return profiles;
+    }
+
+    public int setGroupName(long profileId, String groupName) {
+        ContentValues values = new ContentValues();
+        values.put("group_name", AccountProfileRules.normalize(groupName));
+        return getWritableDatabase().update(TABLE, values, "_id = ?",
+                new String[]{String.valueOf(profileId)});
+    }
+
+    public int setSettingsJson(long profileId, String settingsJson) {
+        ContentValues values = new ContentValues();
+        values.put("settings_json", settingsJson == null ? "{}" : settingsJson);
+        return getWritableDatabase().update(TABLE, values, "_id = ?",
+                new String[]{String.valueOf(profileId)});
     }
 
     public int setJarAsset(long profileId, String uri, GameAsset asset) {
