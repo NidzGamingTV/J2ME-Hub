@@ -41,10 +41,10 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 | Portrait layout at 320–360 dp width | Toolbar, counters and account actions remain within screen width; no clipped/overlapping controls | NOT RUN |
 | Open/maximize a game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
 | Minimize back to account manager | Tab strip and active display surface are hidden/detached; the background worker remains alive and the account manager shows only account rows/actions | NOT RUN |
-| Reopen a background account row | Reattaches the existing worker without a duplicate process; foreground FPS/settings are restored after SURFACE_READY | NOT RUN |
+| Reopen a background account row | Reattaches the existing worker without a duplicate process; foreground FPS/settings are restored after SURFACE_READY; delayed background commands with an older revision are ignored | NOT RUN |
 | Switch between 12+ already-running tabs | Existing tabs switch without starting duplicate workers or rebuilding tab views; the selected worker reattaches its display surface while inactive worker processes remain alive | NOT RUN |
 | Switch A → B → C → A repeatedly | Other game sessions continue; no unexpected pause, relaunch, reconnect or loss of game state | NOT RUN |
-| Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused by tab switching; selecting it restores its saved foreground FPS after reattach | NOT RUN |
+| Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused; worker host is released; selecting it restores foreground FPS after reattach | NOT RUN |
 | Explicit pause/resume | Only the selected profile receives the user's pause/resume command | NOT RUN |
 | Profile orientation settings | Worker Activity requests do not rotate the portrait Hub task or recreate other workers | NOT RUN |
 | Portrait/landscape-sensitive game | Record whether the game viewport remains correctly fitted inside the portrait Hub | NOT RUN |
