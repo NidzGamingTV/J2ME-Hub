@@ -6,4 +6,6 @@
     <string name="storage_summary">VAULT %1$s · GAME DATA %2$s</string>
     <string name="sound_enabled_saved_preference">Sound enabled (saved preference)</string>
     <string name="keep_screen_awake_for_game">Keep screen awake for this game</string>
+    <string name="session_capacity_summary">%1$d/%2$d LIVE WORKER SLOTS IN USE</string>
+    <string name="profile_sort_button">Sort: %1$s</string>
 </resources>
