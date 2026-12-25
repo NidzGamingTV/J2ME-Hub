@@ -16,10 +16,10 @@ public final class SessionRenderPolicyTest {
 
     @Test
     public void backgroundRenderingIsCappedWithoutPausingTheSession() {
-        assertEquals(10, SessionRenderPolicy.effectiveTargetFps(60, false));
-        assertEquals(10, SessionRenderPolicy.effectiveTargetFps(30, false));
+        assertEquals(15, SessionRenderPolicy.effectiveTargetFps(60, false));
+        assertEquals(15, SessionRenderPolicy.effectiveTargetFps(30, false));
         assertEquals(8, SessionRenderPolicy.effectiveTargetFps(8, false));
-        assertEquals(10, SessionRenderPolicy.effectiveTargetFps(0, false));
+        assertEquals(15, SessionRenderPolicy.effectiveTargetFps(0, false));
     }
 
     @Test
