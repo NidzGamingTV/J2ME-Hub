@@ -210,6 +210,9 @@ public final class MainActivity extends Activity {
         Button settings = button("Performance settings", PANEL_ALT, FG);
         settings.setOnClickListener(v -> showPerformanceSettingsDialog());
         addTop(card, settings, 8);
+        Button cap = button("Set maximum live sessions", PANEL_ALT, FG);
+        cap.setOnClickListener(v -> showSessionCapDialog());
+        addTop(card, cap, 6);
         Button diagnostics = button("Export diagnostics report", PANEL_ALT, FG);
         diagnostics.setOnClickListener(v -> openDiagnosticsExporter());
         addTop(card, diagnostics, 6);
@@ -228,6 +231,21 @@ public final class MainActivity extends Activity {
         String cap = manual == 0 ? "AUTO" : String.valueOf(manual);
         performanceSummary.setText(mode.name() + " MODE  ·  " + active + "/" + limit
                 + " LIVE SESSIONS  ·  " + cap + " CAP");
+    }
+
+    private void showSessionCapDialog() {
+        String[] choices = new String[]{"Automatic (recommended)", "1 session", "2 sessions",
+                "3 sessions", "4 sessions", "5 sessions", "6 sessions"};
+        int current = performanceSettingsStore.getManualSessionLimit();
+        new AlertDialog.Builder(this)
+                .setTitle("Manual session cap")
+                .setSingleChoiceItems(choices, current, (dialog, which) -> {
+                    performanceSettingsStore.setManualSessionLimit(which);
+                    refreshPerformanceCard();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showPerformanceSettingsDialog() {
@@ -800,9 +818,40 @@ public final class MainActivity extends Activity {
         if (sessionSurfaceFrame == null) return;
         long activeId = tabController.getActiveProfileId();
         for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            entry.getValue().setVisibility(entry.getKey() == activeId
-                    ? View.VISIBLE : View.INVISIBLE);
+            boolean active = entry.getKey() == activeId;
+            entry.getValue().setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            dispatchEffectiveProfileSettings(entry.getKey(), active);
         }
+    }
+
+    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        AccountProfile profile = findProfile(profileId);
+        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
+        if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
+
+        ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
+        PerformanceMode mode = performanceSettingsStore.getMode();
+        int globalFps = PerformancePolicy.targetFps(mode);
+        int fps = settings.targetFps <= 0 ? globalFps : Math.min(settings.targetFps, globalFps);
+        if (!foreground) {
+            int backgroundFps = mode == PerformanceMode.PERFORMANCE ? 20
+                    : mode == PerformanceMode.BALANCED ? 12 : 8;
+            fps = Math.min(fps, backgroundFps);
+        }
+
+        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
+                .setPackage(getPackageName())
+                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
+                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
+                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE,
+                        Math.min(settings.renderScale, PerformancePolicy.renderScale(mode)))
+                .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
+                        foreground && settings.keepScreenOn)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
+                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation);
+        sendBroadcast(update);
     }
 
     private boolean handleSurfaceMessage(Message message) {
