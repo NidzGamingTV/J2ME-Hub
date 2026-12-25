@@ -739,6 +739,13 @@ public final class MainActivity extends Activity {
         heading.addView(status);
         card.addView(heading);
 
+        VaultGame vaultGame = null;
+        if (profile.hasPrivateJarCopy()) {
+            try {
+                vaultGame = new GameVault(this).getGame(profile.jarAssetSha256);
+            } catch (Exception ignored) { }
+        }
+        boolean gameReady = vaultGame != null && vaultGame.isSelectable();
         addTop(card, text(profile.gameTitle, 13, MUTED, false), 5);
         if (!profile.inGameName.isEmpty()) {
             addTop(card, text("IGN: " + profile.inGameName, 12, MUTED, false), 3);
@@ -751,23 +758,26 @@ public final class MainActivity extends Activity {
             addTop(card, text("RECOVERIES: " + sessionHealthStore.getRecoveryCount(profile.id)
                     + "  ·  CRASHES: " + crashCount, 10, MUTED, true), 3);
         }
-        String jarStatus = profile.hasPrivateJarCopy()
-                ? "PRIVATE JAR · " + formatSize(profile.jarSizeBytes)
-                : profile.hasJarAttached() ? "JAR linked · EXTERNAL URI" : "No JAR linked";
-        addTop(card, text(jarStatus, 11, profile.hasJarAttached() ? GOLD : MUTED, true), 9);
+        String jarStatus = gameReady
+                ? getString(R.string.profile_vault_ready, vaultGame.asset.fileName, formatSize(vaultGame.asset.sizeBytes))
+                : profile.hasPrivateJarCopy()
+                    ? getString(R.string.profile_vault_needs_conversion, profile.jarFileName)
+                    : getString(R.string.profile_no_vault_game);
+        addTop(card, text(jarStatus, 11, gameReady ? GOLD : MUTED, true), 9);
 
-        boolean hasJar = profile.hasPrivateJarCopy();
-        Button launch = button(hasJar ? "Open tab / Launch" : "Open tab · Attach JAR",
-                hasJar ? ACCENT : PANEL_ALT, FG);
-        launch.setEnabled(true);
+        Button launch = button(gameReady ? "Open tab / Launch"
+                : profile.hasPrivateJarCopy() ? "Convert old profile game & Launch" : "Select game from Vault",
+                gameReady || profile.hasPrivateJarCopy() ? ACCENT : PANEL_ALT, FG);
+        launch.setEnabled(profile.hasPrivateJarCopy());
         launch.setOnClickListener(v -> launchProfile(profile));
         addTop(card, launch, 7);
 
         LinearLayout actions = new LinearLayout(this);
-        Button attach = button(profile.hasJarAttached() ? "Replace JAR" : "Attach JAR",
+        Button choose = button(profile.hasPrivateJarCopy() ? "Change Vault Game" : "Select Vault Game",
                 PANEL_ALT, FG);
-        attach.setOnClickListener(v -> openJarPicker(profile.id));
-        actions.addView(attach, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        choose.setOnClickListener(v -> showVaultGamePicker(game ->
+                selectVaultGameForProfile(profile.id, game)));
+        actions.addView(choose, new LinearLayout.LayoutParams(0, dp(42), 1f));
         Button remove = button("Remove", Color.rgb(61, 31, 37), Color.rgb(255, 205, 208));
         LinearLayout.LayoutParams removeParams =
                 new LinearLayout.LayoutParams(0, dp(42), 1f);
@@ -1347,12 +1357,16 @@ public final class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
         EditText account = input("Account label (e.g. Account 01)");
-        EditText game = input("Game title");
-        game.setText(getString(R.string.default_game_title));
         EditText ign = input("In-game name (optional)");
         EditText group = input("Group (optional, e.g. Main / Farm)");
+        final VaultGame[] selectedGame = new VaultGame[1];
+        Button chooseGame = button("Choose game from Game Vault", PANEL_ALT, FG);
+        chooseGame.setOnClickListener(v -> showVaultGamePicker(game -> {
+            selectedGame[0] = game;
+            chooseGame.setText(getString(R.string.profile_selected_game, game.title));
+        }));
         form.addView(account);
-        addTop(form, game, 10);
+        addTop(form, chooseGame, 10);
         addTop(form, ign, 10);
         addTop(form, group, 10);
 
@@ -1365,14 +1379,28 @@ public final class MainActivity extends Activity {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     String label = AccountProfileRules.normalize(account.getText().toString());
-                    String title = AccountProfileRules.normalize(game.getText().toString());
-                    if (!AccountProfileRules.isValid(label, title)) {
-                        account.setError("Account label and game title are required");
+                    if (label.isEmpty()) {
+                        account.setError("Account label is required");
                         return;
                     }
-                    accountStore.add(label, title, ign.getText().toString(), group.getText().toString());
+                    if (selectedGame[0] == null || !selectedGame[0].isSelectable()) {
+                        Toast.makeText(this, "Choose a converted game from Game Vault first.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    long profileId = accountStore.add(label, selectedGame[0].title,
+                            ign.getText().toString(), group.getText().toString());
+                    int updated = accountStore.setGameAsset(profileId,
+                            selectedGame[0].title, selectedGame[0].asset);
+                    if (updated <= 0) {
+                        accountStore.delete(profileId);
+                        Toast.makeText(this, "Unable to assign the selected Vault game.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     dialog.dismiss();
                     refreshProfileCards();
+                    refreshGameVaultCard();
                 }));
         dialog.show();
     }
