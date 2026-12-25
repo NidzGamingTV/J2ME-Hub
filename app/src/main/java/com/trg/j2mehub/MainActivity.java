@@ -234,7 +234,7 @@ public final class MainActivity extends Activity {
         applyActiveSurface();
     }
 
-    private View buildPersistentSessionDock() {
+    private LinearLayout buildPersistentSessionDock() {
         LinearLayout dock = panel();
         dock.addView(text("ACTIVE GAME SESSION", 10, GOLD, true));
         tabStrip = new AccountTabStrip(this);
