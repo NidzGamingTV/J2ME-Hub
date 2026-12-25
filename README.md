@@ -1,13 +1,13 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.0
+## Current feature-suite build: Trial 1.8.2
 
-Trial 1.8.0 is the cumulative low-end-focused feature suite built on the user's confirmed working Trial 1.2.1 and CI-validated Trial 1.3.0 single-Hub/six-worker architecture.
+Trial 1.8.2 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It removes adaptive concurrency limits so all six configured worker slots remain available regardless of RAM, battery-saver, or thermal readings.
 
 ### Implemented in this feature suite
 
 - One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
-- Unlimited saved profile library, dynamic hardware-aware concurrency cap, Lite/Balanced/Performance presets, battery-saver and thermal guardrails, and background FPS throttling.
+- Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
 - Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
@@ -19,13 +19,13 @@ Trial 1.8.0 is the cumulative low-end-focused feature suite built on the user's 
 ### Compatibility and honest limitations
 
 - Embedded multi-session game hosting requires Android 11 (API 30) or newer. Older Android versions can open the profile/library UI but cannot launch embedded sessions with this architecture.
-- Six is the configured software maximum, not a guarantee of six stable games on every device. The adaptive limit is intentionally conservative and device-safe concurrency still requires physical testing.
+- Six is the fixed configured software maximum. Trial 1.8.2 does not automatically lower the available worker count based on RAM, battery saver, or thermal status. This does not guarantee six stable games: Android may still kill worker processes or the Hub under severe memory/thermal pressure, so actual concurrency requires physical-device testing.
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
 - The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
-- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_0_FEATURE_SUITE_ACCEPTANCE.md.
+- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_2_NO_ADAPTIVE_SESSION_CAP.md.
 
-Trial 1.8.0 uses package suffix .trial180 for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the feature-suite build is validated on the device.
+Trial 1.8.2 uses package suffix `.trial182` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 
