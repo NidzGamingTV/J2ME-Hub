@@ -62,10 +62,12 @@ J2ME Hub is its own application and codebase. It is not based on J2ME ARMAGEDDON
 
 ## Build
 
-Requirements: JDK 17+, Android SDK Platform 36, Build Tools 36.0.0, and Gradle 9.6.0.
+Requirements: JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0, NDK 29.0.14206865, Python 3, and Gradle 9.6.0.
 
 ```bash
-gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+git submodule update --init --recursive
+python3 tools/prepare_engine_hub_build.py
+gradle --no-daemon :app:testOpenDebugUnitTest :app:lintOpenDebug :app:assembleOpenDebug
 ```
 
 Debug APK: `app/build/outputs/apk/debug/`.
