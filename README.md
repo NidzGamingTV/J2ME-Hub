@@ -1,18 +1,19 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.3
+## Current feature-suite build: Trial 1.8.4
 
-Trial 1.8.3 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available without adaptive concurrency caps and adds local profile search plus sorting for large saved-account libraries.
+Trial 1.8.4 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub/six-worker architecture. It keeps all six worker slots available, adds searchable/sortable profile management, and changes the game workflow to a central pre-converted Game Vault. Each JAR is converted once in the Vault; profiles select an existing converted game.
 
 ### Implemented in this feature suite
 
 - One Hub launcher task with up to six configured isolated J2ME worker processes and embedded game tabs.
+- Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Launching another profile using the same game copies only its converted files into that profile's isolated runtime; dex conversion is not repeated.
 - Unlimited saved profile library with six fixed isolated worker slots. Adaptive RAM, battery-saver, thermal and manual session caps are removed. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
 - Search saved profiles by account name, game title, IGN or group. Combine search with the group filter and sort by recently added, account name, game title or group; pagination remains at 20 cards per page.
 - Paginated profile cards, account groups/filtering, per-profile FPS/render scale/keypad opacity/orientation/keep-awake settings, and Android key remapping.
 - Per-session pause/resume, resume-all, emergency-stop-all, recovery registry, worker generation guards, and clean worker shutdown.
 - Full profile ZIP backup/restore containing metadata, private JAR, profile settings, saved macros, and the profile's whole session directory. Restore validates archive paths, JAR integrity and recorded SHA-256.
-- Safe Game Vault maintenance that removes only unreferenced JAR copies and stale import fragments; it never deletes profile session data.
+- Safe Game Vault maintenance removes only stale temporary import/metadata fragments. Valid source JARs and converted Vault games are retained until explicit deletion, and assigned games cannot be deleted.
 - Per-profile key macro recording/playback for Android key events delivered to the worker Activity.
 - Scheduled launch reminders that notify the user and open the Hub when tapped.
 - A diagnostics report for device memory, thermal/battery-saver state, worker slots, per-profile uptime, crash/recovery history, saved profiles and storage use.
@@ -24,18 +25,19 @@ Trial 1.8.3 continues the cumulative feature suite built on Trial 1.2.1 and the 
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
 - The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
-- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_3_PROFILE_SEARCH_SORT.md.
+- Older profiles containing a source JAR from before the central conversion catalog are converted once when first launched; future profiles can reuse the resulting Vault entry. Actual launch-time improvement and profile isolation still require physical-device testing.
+- A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_4_GAME_VAULT_PRECONVERSION.md.
 
-Trial 1.8.3 uses package suffix `.trial183` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
+Trial 1.8.4 uses package suffix `.trial184` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 
 - Standalone native Android project using Java and Gradle.
 - Local SQLite account profile storage.
 - Create, list, and remove profiles.
-- Attach a JAR file to a specific profile using Android's Storage Access Framework.
+- Import a JAR into the central Game Vault using Android's Storage Access Framework; profiles reference a selected Vault game.
 - Pinned J2ME Loader engine candidate is wired as the Android app module through a repeatable build overlay.
-- Profile cards can prepare a private JAR installation and launch a game through one of two isolated Android process lanes.
+- Profiles select a converted Game Vault entry and launch it through an isolated Android worker process. The JAR is not converted again at profile launch.
 - Session lanes are persisted and reconciled against running Android processes.
 
 ## Trial 1.1 progress
