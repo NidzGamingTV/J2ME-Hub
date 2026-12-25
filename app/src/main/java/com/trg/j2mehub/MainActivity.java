@@ -130,6 +130,7 @@ public final class MainActivity extends Activity {
     private LinearLayout profileCardsContainer;
     private TextView profileCountView;
     private FrameLayout pageContainer;
+    private final boolean[] pageBuilt = new boolean[4];
     private LinearLayout bottomNavigation;
     private final TextView[] navigationItems = new TextView[4];
     private int selectedPage = PAGE_HOME;
@@ -226,29 +227,17 @@ public final class MainActivity extends Activity {
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // Keep the legacy Home page index as a lightweight placeholder. The
-        // portrait-first account manager is the initial screen, so do not build
-        // an unused dashboard hierarchy during cold start on low-memory phones.
-        pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildProfilesPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildVaultPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pageContainer.addView(buildToolsPage(), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Inflate only lightweight placeholders here. Build the account manager
+        // at first display and defer Game Vault / Memory pages until they are opened.
+        for (int page = 0; page < 4; page++) {
+            pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        pageBuilt[PAGE_HOME] = true;
 
         bottomNavigation = null;
         setContentView(shell);
         showPage(PAGE_PROFILES);
-        refreshTabs();
-        refreshProfileCards();
-        refreshGameVaultCard();
-        refreshSessionCapacityCard();
-        // Restored tabs are metadata only. Their game workers and surfaces are
-        // resumed lazily when the user opens a tab, avoiding cold-start ANRs.
-        applyGamePresentation();
-        applyActiveSurface();
     }
 
     private LinearLayout buildAccountActionBar() {
@@ -433,7 +422,6 @@ public final class MainActivity extends Activity {
         profileCardsContainer = new LinearLayout(this);
         profileCardsContainer.setOrientation(LinearLayout.VERTICAL);
         addTop(body, profileCardsContainer, 8);
-        refreshProfileCards();
         return scroll;
     }
 
@@ -447,7 +435,6 @@ public final class MainActivity extends Activity {
         vaultGamesContainer = new LinearLayout(this);
         vaultGamesContainer.setOrientation(LinearLayout.VERTICAL);
         addTop(body, vaultGamesContainer, 8);
-        refreshGameVaultCard();
         return scroll;
     }
 
@@ -486,6 +473,7 @@ public final class MainActivity extends Activity {
 
     private void showPage(int page) {
         if (pageContainer == null || page < PAGE_HOME || page > PAGE_TOOLS) return;
+        ensurePageBuilt(page);
         selectedPage = page;
         for (int i = 0; i < pageContainer.getChildCount(); i++) {
             pageContainer.getChildAt(i).setVisibility(i == page ? View.VISIBLE : View.GONE);
@@ -508,6 +496,24 @@ public final class MainActivity extends Activity {
             refreshSessionCapacityCard();
         }
         applyGamePresentation();
+    }
+
+    private void ensurePageBuilt(int page) {
+        if (pageBuilt[page]) return;
+        View content;
+        if (page == PAGE_PROFILES) {
+            content = buildProfilesPage();
+        } else if (page == PAGE_VAULT) {
+            content = buildVaultPage();
+        } else if (page == PAGE_TOOLS) {
+            content = buildToolsPage();
+        } else {
+            content = new View(this);
+        }
+        pageContainer.removeViewAt(page);
+        pageContainer.addView(content, page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pageBuilt[page] = true;
     }
 
     private View buildGameVaultCard() {
