@@ -1,14 +1,14 @@
 # J2ME Hub
 
-## Current feature-suite build: Trial 1.8.6
+## Current feature-suite build: Trial 1.8.7
 
-Trial 1.8.6 continues the cumulative feature suite built on Trial 1.2.1 and the Trial 1.3.0 single-Hub architecture. It expands the isolated worker pool from six to 32 predeclared Android processes, removes the six-slot UI/capacity messaging, and keeps the Home, Profiles, Game Vault and Tools navigation from Trial 1.8.5. Saved profiles remain unlimited; the app can now host more than six concurrent game sessions while each profile retains its own worker process, configuration and RMS data.
+Trial 1.8.7 continues the Trial 1.8.6 32-worker feature suite and fixes slow cold restart when many game tabs were open. Previously open tabs are restored as lightweight tab records only; the Hub no longer creates every SurfaceView or starts every recoverable worker during startup. A game worker and its embedded surface are prepared when the user opens that tab. Each tab can be maximized into the game view or minimized back to the Hub while its worker remains eligible to continue in the background. The four-page Home, Profiles, Game Vault and Tools navigation, unlimited saved profiles, 32 isolated worker identities, and per-profile configuration/RMS isolation are retained.
 
 ### Implemented in this feature suite
 
-- Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). A compact active-game dock stays visible above the page content while users move between sections.
+- Simple bottom navigation separates Home (dashboard), Profiles (account library), Game Vault (shared pre-converted games), and Tools (session controls and diagnostics). The minimized Hub shows the open-tab strip; maximizing a tab hides the Hub pages and gives the game surface the available screen area. Minimizing returns to the Hub without closing the worker.
 - Compact profile cards put launch first and group advanced actions such as game settings, backups, macros, reminders and removal in one Manage profile menu.
-- One Hub launcher task with up to 32 configured isolated J2ME worker processes and embedded game tabs. Each worker is allocated on demand; unused worker processes do not run.
+- One Hub launcher task with up to 32 configured isolated J2ME worker processes and embedded game tabs. Each worker is allocated on demand; unused worker processes do not run. Trial 1.8.7 restores tab metadata without eagerly rebuilding every game surface and starts/reattaches only the tab explicitly opened by the user.
 - Central Game Vault stores validated, SHA-256-deduplicated source JARs and one-time converted J2ME game files. New profiles choose a ready converted game from the Vault. Workers load the immutable converted Vault directory directly; only profile-specific configuration and RMS/data folders are created under each profile session root. A reusable DEX cache is isolated by profile and Vault-game SHA-256, so one worker does not clear another worker's cache.
 - Unlimited saved profile library with a 32-process isolated worker pool. No adaptive RAM, battery-saver, thermal or manual app-side concurrency cap is applied. Per-profile FPS/render-scale preferences remain, with a fixed lower FPS target for background tabs.
 - Search saved profiles by account name, game title, IGN or group. Combine search with the group filter and sort by recently added, account name, game title or group; pagination remains at 20 cards per page.
@@ -23,14 +23,14 @@ Trial 1.8.6 continues the cumulative feature suite built on Trial 1.2.1 and the 
 ### Compatibility and honest limitations
 
 - Embedded multi-session game hosting requires Android 11 (API 30) or newer. Older Android versions can open the profile/library UI but cannot launch embedded sessions with this architecture.
-- Thirty-two is the configured worker-process maximum in Trial 1.8.6; it is an Android manifest/process architecture ceiling, not a promise that a device can sustain 32 games. The app does not automatically lower the pool based on RAM, battery saver or thermal status. Android may still terminate worker processes or the Hub under severe memory/thermal pressure, so practical concurrency must be measured on the target device.
+- Thirty-two is the configured worker-process maximum; it is an Android manifest/process architecture ceiling, not a promise that a device can sustain 32 games. The app does not automatically lower the pool based on RAM, battery saver or thermal status. Android may still terminate worker processes or the Hub under severe memory/thermal pressure, so practical concurrency must be measured on the target device. After a cold Hub restart, restored tabs are dormant until selected; a worker that survives while the Hub is minimized can continue in its isolated process.
 - Macro recording captures Android key events that reach the worker Activity. Touches generated internally by a game's virtual keyboard may not be captured by every game/keyboard configuration.
 - Scheduled launch is a reminder; Android requires the user to tap the notification before a game is brought to the foreground.
 - The sound-enabled preference is stored per profile but is not yet applied through the pinned engine's audio mixer. CPU core count is inspected, but live CPU utilization and per-worker RAM attribution are not measured. Scheduled reminders use Android's inexact idle-safe alarm and are cleared if the device reboots. No automatic game-specific network reconnect or auto-login is claimed; macros can replay recorded key procedures where compatible. Key macros record Android Activity key events; in-game virtual-keyboard touch events may not be captured.
 - Older profiles containing a source JAR from before the central conversion catalog are converted once when first launched; future profiles can reuse the resulting Vault entry. Converted application assets are shared read-only from the private Game Vault. Emulator settings, shader/soundbank paths, RMS/data and the optimized DEX cache remain profile-specific. Actual launch-time improvement and runtime isolation still require physical-device testing.
 - A successful CI build proves automated tests, lint, and APK assembly only. Device tests are listed separately in docs/qa/TRIAL_1_8_4_GAME_VAULT_PRECONVERSION.md.
 
-Trial 1.8.4 uses package suffix `.trial184` for side-by-side installation. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
+Trial 1.8.7 uses package suffix `.trial187` for side-by-side installation. Keep Trial 1.8.6 installed as the immediate known-good comparison until the new build has been tested on-device. Keep the confirmed working Trial 1.3.0 APK installed until the new build is validated on the device.
 
 ## Implemented in Trial 1.0
 
