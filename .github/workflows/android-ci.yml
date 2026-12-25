@@ -48,6 +48,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -f engine/J2ME-Loader/gradlew
+          chmod +x engine/J2ME-Loader/gradlew
           test -x engine/J2ME-Loader/gradlew
           grep -F 'gradle-9.6.0-bin.zip' engine/J2ME-Loader/gradle/wrapper/gradle-wrapper.properties
 
@@ -55,7 +57,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x engine/J2ME-Loader/gradlew
           ./engine/J2ME-Loader/gradlew --no-daemon \
             :app:testOpenDebugUnitTest \
             :app:lintOpenDebug \
