@@ -75,6 +75,19 @@ public final class SessionProcessManager {
         clearLane(lane);
     }
 
+    public synchronized int getReservedSessionCount() {
+        reconcile();
+        int count = 0;
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) > 0L) count++;
+        }
+        return count;
+    }
+
+    public synchronized int getAvailableSessionSlots() {
+        return Math.max(0, SessionLanePool.Lane.values().length - getReservedSessionCount());
+    }
+
     public synchronized void reconcile() {
         long now = System.currentTimeMillis();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
