@@ -152,7 +152,9 @@ public final class HubEngineInstaller {
         AppRepository repository = model.getAppRepository();
         try {
             AppItem existing = repository.get(game.title, game.vendor);
-            String profileAppPath = existing == null ? game.appPath : existing.getPath();
+            String profileAppPath = existing == null
+                    ? "hub_" + game.asset.sha256.substring(0, 16)
+                    : existing.getPath();
             if (!isSafeAppPath(profileAppPath)) {
                 throw new IOException("The profile engine catalogue returned an invalid app path.");
             }
