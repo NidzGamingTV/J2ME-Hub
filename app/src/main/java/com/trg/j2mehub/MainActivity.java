@@ -1771,7 +1771,9 @@ public final class MainActivity extends Activity {
         if (sessionDock == null) return;
         boolean hasTabs = tabController.size() > 0;
         boolean maximized = tabController.isMaximized();
-        sessionDock.setVisibility(hasTabs ? View.VISIBLE : View.GONE);
+        // Keep the account manager clean. The horizontal tab strip exists only
+        // in the dedicated maximized game view; opening an account row restores it.
+        sessionDock.setVisibility(maximized && hasTabs ? View.VISIBLE : View.GONE);
         if (headerBar != null) headerBar.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (pageContainer != null) pageContainer.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (bottomNavigation != null) {
