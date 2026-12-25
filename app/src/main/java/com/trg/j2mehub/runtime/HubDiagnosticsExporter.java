@@ -41,7 +41,7 @@ public final class HubDiagnosticsExporter {
         report.append("Thermal status: ").append(device.thermalStatus).append('\n');
         report.append("App heap limit MB: ").append(device.appHeapLimitMb).append('\n');
         report.append("Configured isolated worker processes: ").append(SessionLanePool.Lane.values().length).append('\n');
-        report.append("Concurrency policy: no adaptive or six-session cap; practical concurrency depends on device resources and Android process management.\n");
+        report.append("Concurrency policy: no adaptive app-side cap; practical concurrency depends on device resources and Android process management.\n");
         report.append("Reserved worker sessions: ").append(sessions.getReservedSessionCount()).append('\n');
         report.append("Unassigned configured workers: ").append(sessions.getAvailableSessionSlots()).append('\n');
 
