@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -85,6 +86,24 @@ public final class SessionProcessManager {
         return null;
     }
 
+    /**
+     * Takes one Android process snapshot for the whole account list. This avoids
+     * rescanning ActivityManager once per profile card while still reconciling
+     * workers that Android has killed.
+     */
+    public synchronized Set<Long> getLiveProfileIds() {
+        Set<String> runningProcessNames = getRunningProcessNames();
+        reconcile(runningProcessNames);
+        Set<Long> liveProfiles = new HashSet<>();
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            long profileId = getProfile(lane);
+            if (profileId <= 0L) continue;
+            String expectedProcessName = appContext.getPackageName() + lane.getProcessSuffix();
+            if (runningProcessNames.contains(expectedProcessName)) liveProfiles.add(profileId);
+        }
+        return Collections.unmodifiableSet(liveProfiles);
+    }
+
     public synchronized long getGeneration(SessionLanePool.Lane lane, long profileId) {
         if (lane == null || profileId <= 0L || getProfile(lane) != profileId) return 0L;
         return preferences.getLong(generationKey(lane), 0L);
@@ -116,8 +135,11 @@ public final class SessionProcessManager {
     }
 
     public synchronized void reconcile() {
+        reconcile(getRunningProcessNames());
+    }
+
+    private void reconcile(Set<String> runningProcessNames) {
         long now = System.currentTimeMillis();
-        Set<String> runningProcessNames = getRunningProcessNames();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
             long profileId = getProfile(lane);
             String expectedProcessName = appContext.getPackageName() + lane.getProcessSuffix();
