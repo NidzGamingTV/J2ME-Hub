@@ -127,6 +127,7 @@ public final class MainActivity extends Activity {
     private final Set<Long> attachedSessionSurfaces = new HashSet<>();
     private final Map<Long, String> appliedSessionSettings = new HashMap<>();
     private final Map<Long, AccountProfile> profileCache = new HashMap<>();
+    private Set<Long> liveProfileIds = java.util.Collections.emptySet();
     private boolean profileCacheInitialized;
     private long effectiveForegroundProfileId;
     private long visibleSurfaceProfileId;
@@ -173,7 +174,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (sessionProcessManager != null) sessionProcessManager.reconcile();
+        updateLiveProfileSnapshot();
         applyActiveSurface();
         refreshSessionCapacityCard();
         refreshGameVaultCard();
@@ -203,14 +204,13 @@ public final class MainActivity extends Activity {
         header.setPadding(dp(4), dp(2), dp(4), dp(4));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.addView(text("J2ME HUB", 16, FG, true));
+        brand.addView(text("J2ME HUB", 17, FG, true));
+        TextView subtitle = text("Manage your game accounts", 10, MUTED, false);
+        addTop(brand, subtitle, 1);
         header.addView(brand, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView slots = text("32 WORKERS", 10, GOLD, true);
-        slots.setPadding(dp(9), dp(7), dp(9), dp(7));
-        slots.setBackground(roundRect(PANEL_ALT, dp(18)));
-        header.addView(slots);
-        pageBackButton = button("ACCOUNTS", PANEL_ALT, FG);
+        pageBackButton = button("Accounts", PANEL_ALT, FG);
+        pageBackButton.setContentDescription("Back to accounts");
         pageBackButton.setTextSize(10);
         pageBackButton.setOnClickListener(v -> showPage(PAGE_PROFILES));
         pageBackButton.setVisibility(View.GONE);
@@ -252,21 +252,29 @@ public final class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(0, dp(2), 0, dp(4));
 
-        Button setup = toolbarButton("Setup", Color.rgb(186, 104, 28));
-        setup.setOnClickListener(v -> showPage(PAGE_VAULT));
-        addToolbarItem(bar, setup);
-        Button memory = toolbarButton("Memory", Color.rgb(109, 59, 205));
-        memory.setOnClickListener(v -> showPage(PAGE_TOOLS));
-        addToolbarItem(bar, memory);
-        Button proxy = toolbarButton("Proxy", Color.rgb(0, 126, 170));
-        proxy.setOnClickListener(v -> showProxyInformation(null));
-        addToolbarItem(bar, proxy);
-        Button add = toolbarButton("Add", Color.rgb(25, 155, 82));
+        LinearLayout primaryActions = new LinearLayout(this);
+        primaryActions.setOrientation(LinearLayout.HORIZONTAL);
+        primaryActions.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button games = toolbarButton("Games", Color.rgb(186, 104, 28));
+        games.setContentDescription("Open Game Vault");
+        games.setOnClickListener(v -> showPage(PAGE_VAULT));
+        addToolbarItem(primaryActions, games);
+
+        Button tools = toolbarButton("Tools", Color.rgb(109, 59, 205));
+        tools.setOnClickListener(v -> showPage(PAGE_TOOLS));
+        addToolbarItem(primaryActions, tools);
+
+        Button add = toolbarButton("+ Account", Color.rgb(25, 155, 82));
         add.setOnClickListener(v -> showAddProfileDialog());
-        addToolbarItem(bar, add);
-        deleteSelectedButton = toolbarButton("Delete", Color.rgb(190, 42, 48));
+        addToolbarItem(primaryActions, add);
+        bar.addView(primaryActions);
+
+        deleteSelectedButton = button("Delete selected accounts",
+                Color.rgb(112, 43, 49), Color.rgb(255, 225, 226));
+        deleteSelectedButton.setTextSize(11);
         deleteSelectedButton.setOnClickListener(v -> confirmDeleteSelected());
-        addToolbarItem(bar, deleteSelectedButton);
+        addTop(bar, deleteSelectedButton, 5);
         updateDeleteSelectedButton();
         return bar;
     }
@@ -295,13 +303,14 @@ public final class MainActivity extends Activity {
 
         LinearLayout tabToolbar = new LinearLayout(this);
         tabToolbar.setGravity(Gravity.CENTER_VERTICAL);
-        sessionModeButton = button("ACCTS", PANEL_ALT, FG);
+        sessionModeButton = button("Accounts", PANEL_ALT, FG);
         sessionModeButton.setTextSize(9);
         sessionModeButton.setMinWidth(0);
         sessionModeButton.setMinimumWidth(0);
         sessionModeButton.setPadding(dp(4), 0, dp(4), 0);
+        sessionModeButton.setContentDescription("Return to the account list without stopping this game");
         sessionModeButton.setOnClickListener(v -> minimizeActiveTab());
-        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(dp(70), dp(34));
+        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(dp(88), dp(34));
         managerParams.setMargins(dp(2), 0, dp(4), 0);
         tabToolbar.addView(sessionModeButton, managerParams);
 
@@ -893,6 +902,7 @@ public final class MainActivity extends Activity {
 
     private void refreshSessionCapacityCard() {
         if (activeSessionSummary == null || sessionProcessManager == null) return;
+        updateLiveProfileSnapshot();
         refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
         int active = sessionProcessManager.getReservedSessionCount();
         activeSessionSummary.setText(getString(R.string.session_active_count, active));
@@ -1057,7 +1067,7 @@ public final class MainActivity extends Activity {
         allocatedWorkersCountView = text("0", 17, Color.rgb(78, 190, 232), true);
         addSummaryMetric(row, "ACCOUNTS", profileCountView);
         addSummaryMetric(row, "OPEN TABS", openTabsCountView);
-        addSummaryMetric(row, "WORKERS", allocatedWorkersCountView);
+        addSummaryMetric(row, "RUNNING", allocatedWorkersCountView);
         return row;
     }
 
@@ -1073,11 +1083,17 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     }
 
+    private void updateLiveProfileSnapshot() {
+        liveProfileIds = sessionProcessManager == null
+                ? java.util.Collections.emptySet()
+                : sessionProcessManager.getLiveProfileIds();
+    }
+
     private void refreshCompactSummary(int accountCount) {
         if (profileCountView != null) profileCountView.setText(String.valueOf(accountCount));
         if (openTabsCountView != null) openTabsCountView.setText(String.valueOf(tabController.size()));
         if (allocatedWorkersCountView != null) {
-            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
+            allocatedWorkersCountView.setText(String.valueOf(liveProfileIds.size()));
         }
     }
 
@@ -1087,8 +1103,9 @@ public final class MainActivity extends Activity {
         deleteSelectedButton.setText(selected == 0
                 ? getString(R.string.delete_profiles)
                 : getString(R.string.delete_profiles_count, selected));
+        deleteSelectedButton.setVisibility(selected > 0 ? View.VISIBLE : View.GONE);
         deleteSelectedButton.setEnabled(selected > 0);
-        deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
+        deleteSelectedButton.setAlpha(1f);
     }
 
     private View buildEmptyState() {
@@ -1105,14 +1122,13 @@ public final class MainActivity extends Activity {
         return card;
     }
 
-    private View buildProfileCard(AccountProfile profile) {
+    private View buildProfileCard(AccountProfile profile, Set<Long> liveProfileIds) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.setPadding(dp(10), dp(8), dp(10), dp(8));
         card.setBackground(roundRect(PANEL_ALT, dp(12)));
 
-        SessionLanePool.Lane currentLane = sessionProcessManager.findLane(profile.id);
-        boolean live = currentLane != null && sessionProcessManager.isProcessAlive(currentLane);
+        boolean live = liveProfileIds != null && liveProfileIds.contains(profile.id);
         boolean paused = sessionControlStore.isPaused(profile.id);
         boolean openTab = tabController.isOpen(profile.id);
 
@@ -1127,12 +1143,12 @@ public final class MainActivity extends Activity {
             else selectedProfileIds.remove(profile.id);
             updateDeleteSelectedButton();
         });
-        heading.addView(select, new LinearLayout.LayoutParams(dp(32), dp(34)));
+        heading.addView(select, new LinearLayout.LayoutParams(dp(34), dp(38)));
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = text("#" + profile.id + "  " + profile.displayName, 14, FG, true);
+        TextView name = text(profile.displayName, 15, FG, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(name);
@@ -1156,18 +1172,12 @@ public final class MainActivity extends Activity {
         int statusColor = live
                 ? (paused ? GOLD : Color.rgb(116, 214, 157))
                 : MUTED;
-        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "CLOSED",
-                8, statusColor, true);
-        status.setPadding(dp(6), dp(4), dp(6), dp(4));
+        TextView status = text(live ? (paused ? "PAUSED" : "RUNNING") : "STOPPED",
+                9, statusColor, true);
+        status.setPadding(dp(7), dp(5), dp(7), dp(5));
         status.setBackground(roundRect(PANEL, dp(12)));
         heading.addView(status);
         card.addView(heading);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        Button proxy = compactAction("Proxy", PANEL, MUTED);
-        proxy.setOnClickListener(v -> showProxyInformation(profile));
-        addProfileAction(actions, proxy, 0.9f);
 
         VaultGame vaultGame = null;
         if (profile.hasPrivateJarCopy()) {
@@ -1177,23 +1187,34 @@ public final class MainActivity extends Activity {
         }
         boolean gameReady = vaultGame != null && vaultGame.isSelectable();
         String openLabel = gameReady ? (live ? "Open" : "Launch")
-                : (profile.hasPrivateJarCopy() ? "Convert" : "Setup");
+                : (profile.hasPrivateJarCopy() ? "Prepare" : "Choose game");
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
         Button open = compactAction(openLabel, ACCENT, FG);
+        open.setTextSize(11);
         open.setOnClickListener(v -> {
             if (gameReady || profile.hasPrivateJarCopy()) launchProfile(profile);
             else showVaultGamePicker(game -> selectVaultGameForProfile(profile.id, game));
         });
-        addProfileAction(actions, open, 1.05f);
+        addProfileAction(actions, open, 1.15f);
 
-        Button close = compactAction(live || openTab ? "Close" : "Closed",
+        Button pause = compactAction(paused ? "Resume" : "Pause", PANEL, FG);
+        pause.setTextSize(11);
+        pause.setEnabled(live);
+        pause.setAlpha(live ? 1f : 0.48f);
+        pause.setOnClickListener(v -> setSessionPaused(profile.id, !paused));
+        addProfileAction(actions, pause, 1f);
+
+        Button stop = compactAction(live || openTab ? "Stop" : "Stopped",
                 live || openTab ? Color.rgb(73, 86, 105) : PANEL, FG);
-        close.setEnabled(live || openTab);
-        close.setAlpha(live || openTab ? 1f : 0.62f);
-        close.setOnClickListener(v -> closeProfileSession(profile.id));
-        addProfileAction(actions, close, 0.95f);
+        stop.setTextSize(11);
+        stop.setEnabled(live || openTab);
+        stop.setAlpha(live || openTab ? 1f : 0.48f);
+        stop.setOnClickListener(v -> closeProfileSession(profile.id));
+        addProfileAction(actions, stop, 0.9f);
 
-        addTop(card, actions, 3);
-
+        addTop(card, actions, 5);
         card.setOnLongClickListener(v -> {
             showProfileActionsDialog(profile);
             return true;
@@ -1344,7 +1365,17 @@ public final class MainActivity extends Activity {
         if (tabController.isOpen(profile.id)
                 && attachedSessionSurfaces.contains(profile.id)
                 && readySessionSurfaces.contains(profile.id)) {
-            return;
+            SessionLanePool.Lane attachedLane = sessionProcessManager.findAssignedLane(profile.id);
+            if (attachedLane != null && sessionProcessManager.isProcessAlive(attachedLane)) {
+                return;
+            }
+            // Android may kill a cached worker while the Hub still has stale
+            // parent-side surface flags. Discard only this profile's stale view;
+            // keep its recovery lease and account/RMS data so it can relaunch.
+            attachedSessionSurfaces.remove(profile.id);
+            readySessionSurfaces.remove(profile.id);
+            appliedSessionSettings.remove(profile.id);
+            resetSessionSurface(profile.id);
         }
 
         boolean recoveryRequested = sessionRecoveryStore.shouldRecover(profile.id);
@@ -1449,6 +1480,7 @@ public final class MainActivity extends Activity {
                         intent.setClassName(MainActivity.this, lane.getWorkerActivityClassName());
                         intent.putExtra("midletName", game.title);
                         intent.putExtra(SessionProcessManager.EXTRA_PROFILE_ID, profile.id);
+                        intent.putExtra(SessionProcessManager.EXTRA_PROFILE_NAME, profile.displayName);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, sessionGeneration);
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra("com.trg.j2mehub.GAME_SHA256", profile.jarAssetSha256);
@@ -1588,13 +1620,14 @@ public final class MainActivity extends Activity {
         // This is a local count of tabs that have had a surface allocated.
         // Avoid walking Android's full process list on every tab switch.
         if (allocatedWorkersCountView != null) {
-            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
+            allocatedWorkersCountView.setText(String.valueOf(liveProfileIds.size()));
         }
     }
 
     private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
+        updateLiveProfileSnapshot();
         profileCache.clear();
         for (AccountProfile profile : allProfiles) profileCache.put(profile.id, profile);
         profileCacheInitialized = true;
@@ -1623,7 +1656,7 @@ public final class MainActivity extends Activity {
             final int filteredProfileCount = profiles.size();
             int shown = Math.min(visibleProfileCount, filteredProfileCount);
             for (int i = 0; i < shown; i++) {
-                addTop(profileCardsContainer, buildProfileCard(profiles.get(i)), 10);
+                addTop(profileCardsContainer, buildProfileCard(profiles.get(i), liveProfileIds), 10);
             }
             if (shown < filteredProfileCount) {
                 Button more = button("Load 20 more profiles (" + (filteredProfileCount - shown)
@@ -1802,7 +1835,7 @@ public final class MainActivity extends Activity {
         }
         if (sessionModeButton != null) {
             sessionModeButton.setText(R.string.session_mode_accounts);
-            sessionModeButton.setContentDescription("Minimize the current game tab");
+            sessionModeButton.setContentDescription("Return to accounts; keep this game running");
         }
 
         ViewGroup.LayoutParams dockRaw = sessionDock.getLayoutParams();
@@ -1959,6 +1992,8 @@ public final class MainActivity extends Activity {
             sessionHealthStore.markRecovered(profileId);
         }
         attachedSessionSurfaces.add(profileId);
+        updateLiveProfileSnapshot();
+        refreshTabCounters();
         if (sessionControlStore.isPaused(profileId)) {
             setSessionPaused(profileId, true);
         }
