@@ -389,7 +389,11 @@ def patch_runtime() -> None:
     # worker-side SurfaceControlViewHost after its background render settings
     # are applied; a later onNewIntent attaches a fresh host token.
     worker_activity_dir = ROOT / "engine-overlay" / "java" / "javax" / "microedition" / "shell"
-    for worker_path in sorted(worker_activity_dir.glob("Session*Activity.java")):
+    worker_paths = sorted(worker_activity_dir.glob("Session*Activity.java"))
+    if len(worker_paths) != 32:
+        raise RuntimeError(f"Expected 32 session worker templates, found {len(worker_paths)}.")
+
+    for worker_path in worker_paths:
         worker_activity = worker_path.read_text(encoding="utf-8")
         worker_activity = replace_once(
             worker_activity,
@@ -412,14 +416,14 @@ def patch_runtime() -> None:
         receiver_settings_end = "                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));"
         worker_activity = replace_once(
             worker_activity,
-            receiver_settings_end + "\\n            }\\n        }\\n    };",
-            receiver_settings_end + f'''
+            receiver_settings_end + "\n            }\n        }\n    };",
+            receiver_settings_end + f"""
                 if (intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, false)) {{
                     HubSurfaceHost.release({worker_path.stem}.this);
                 }}
             }}
         }}
-    }};''',
+    }};""",
             f"release background display host for {worker_path.stem}",
         )
         worker_activity = replace_once(
@@ -430,21 +434,22 @@ def patch_runtime() -> None:
         )
         worker_activity = replace_once(
             worker_activity,
-            "        hubSessionGeneration = intent.getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);",
-            "        hubSessionGeneration = intent.getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);\\n        HubSessionKeepAliveService.start(this, KeepAliveService.class, hubProfileId, intent.getStringExtra(SessionProcessManager.EXTRA_PROFILE_NAME));",
+            "        hubSessionGeneration = intent.getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);",
+            "        hubSessionGeneration = intent.getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);\n        HubSessionKeepAliveService.start(this, KeepAliveService.class, hubProfileId, intent.getStringExtra(SessionProcessManager.EXTRA_PROFILE_NAME));",
             f"refresh keep-alive service identity for {worker_path.stem}",
         )
         worker_activity = replace_once(
             worker_activity,
-            "        notifyHubSessionExited();\\n        super.onDestroy();",
-            "        notifyHubSessionExited();\\n        HubSessionKeepAliveService.stop(this, KeepAliveService.class);\\n        super.onDestroy();",
+            "        notifyHubSessionExited();\n        super.onDestroy();",
+            "        notifyHubSessionExited();\n        HubSessionKeepAliveService.stop(this, KeepAliveService.class);\n        super.onDestroy();",
             f"stop keep-alive service on {worker_path.stem} shutdown",
         )
-        if "public static final class KeepAliveService extends HubSessionKeepAliveService" not in worker_activity:
-            insert_at = worker_activity.rfind("\\n}")
+        service_class = "public static final class KeepAliveService extends HubSessionKeepAliveService {}"
+        if service_class not in worker_activity:
+            insert_at = worker_activity.rfind("\n}")
             if insert_at < 0:
                 raise RuntimeError(f"Could not add keep-alive component to {worker_path.stem}.")
-            worker_activity = worker_activity[:insert_at] + "\\n    public static final class KeepAliveService extends HubSessionKeepAliveService {}\\n" + worker_activity[insert_at:]
+            worker_activity = worker_activity[:insert_at] + "\n    " + service_class + "\n" + worker_activity[insert_at:]
         worker_path.write_text(worker_activity, encoding="utf-8")
 
     loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
