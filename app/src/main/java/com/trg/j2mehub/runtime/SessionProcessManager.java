@@ -16,6 +16,7 @@ import java.util.Set;
  */
 public final class SessionProcessManager {
     public static final String EXTRA_PROFILE_ID = "com.trg.j2mehub.PROFILE_ID";
+    public static final String EXTRA_PROFILE_NAME = "com.trg.j2mehub.PROFILE_NAME";
     public static final String EXTRA_SESSION_ROOT = "com.trg.j2mehub.SESSION_ROOT";
     public static final String EXTRA_KEEP_ALIVE = "com.trg.j2mehub.KEEP_ALIVE";
     public static final String EXTRA_LANE = "com.trg.j2mehub.LANE";
