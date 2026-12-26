@@ -1959,15 +1959,15 @@ public final class MainActivity extends Activity {
         if (sessionControlStore.isPaused(profileId)) {
             setSessionPaused(profileId, true);
         }
-        if (tabController.isMaximized(profileId)
-                && profileId == tabController.getActiveProfileId()) {
-            // The foreground ID may already have changed before the new child
-            // surface was ready. Reapply its foreground FPS/settings now that
-            // the SurfacePackage is mounted, without touching other workers.
-            appliedSessionSettings.remove(profileId);
-            dispatchEffectiveProfileSettings(profileId, true);
-            applyActiveSurface();
-        }
+        boolean foreground = tabController.isMaximized(profileId)
+                && profileId == tabController.getActiveProfileId();
+        // A worker can finish attaching after the user has already switched tabs
+        // or minimized. Apply its current mode either way: background mode lowers
+        // Canvas FPS and releases this just-created display host; foreground mode
+        // restores the selected tab's saved FPS and keeps its host mounted.
+        appliedSessionSettings.remove(profileId);
+        dispatchEffectiveProfileSettings(profileId, foreground);
+        if (foreground) applyActiveSurface();
 
         return true;
     }
