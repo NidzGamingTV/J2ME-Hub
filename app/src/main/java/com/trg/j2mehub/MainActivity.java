@@ -220,7 +220,8 @@ public final class MainActivity extends Activity {
         header.addView(pageBackButton, backParams);
         shell.addView(header);
         accountActionBar = buildAccountActionBar();
-        shell.addView(accountActionBar);
+        shell.addView(accountActionBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // The tab strip and one visible game surface live together in game mode.
         // The account manager hides the whole dock while background workers keep running.
@@ -268,7 +269,8 @@ public final class MainActivity extends Activity {
         Button add = toolbarButton("+ Account", Color.rgb(25, 155, 82));
         add.setOnClickListener(v -> showAddProfileDialog());
         addToolbarItem(primaryActions, add);
-        bar.addView(primaryActions);
+        bar.addView(primaryActions, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         deleteSelectedButton = button("Delete selected accounts",
                 Color.rgb(112, 43, 49), Color.rgb(255, 225, 226));
@@ -1187,7 +1189,7 @@ public final class MainActivity extends Activity {
         }
         boolean gameReady = vaultGame != null && vaultGame.isSelectable();
         String openLabel = gameReady ? (live ? "Open" : "Launch")
-                : (profile.hasPrivateJarCopy() ? "Prepare" : "Choose game");
+                : (profile.hasPrivateJarCopy() ? "Prepare" : "Setup");
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
 
