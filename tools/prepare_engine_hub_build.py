@@ -59,11 +59,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 19", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 20", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.8"',
+        '        versionName = "0.8.0-trial1.8.9"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,10 +79,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial188"',
+        '            applicationIdSuffix = ".trial189"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.8", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.9", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -217,7 +217,7 @@ def patch_manifest() -> None:
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
     if hub.attrib.get(ANDROID + "screenOrientation") != "portrait":
-        raise RuntimeError("Trial 1.8.8 Hub launcher must stay portrait.")
+        raise RuntimeError("Trial 1.8.9 Hub launcher must stay portrait.")
 
     launcher_count = 0
     for activity in checked_app.findall("activity"):
@@ -281,6 +281,16 @@ def patch_runtime() -> None:
     )
     activity = replace_once(
         activity,
+        "\tprivate void setOrientation(int orientation) {",
+        f'''\tprivate void setOrientation(int orientation) {{
+\t\t// The Hub owns orientation for its single task. Embedded workers must
+\t\t// not rotate the account manager or force every open surface to relayout.
+\t\tif (getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) return;
+''',
+        "isolate embedded worker orientation from the Hub task",
+    )
+    activity = replace_once(
+        activity,
         "\t@Override\n\tpublic void onPause() {",
         "\t@Override\n\tprotected void onNewIntent(Intent intent) {\n\t\tsuper.onNewIntent(intent);\n\t\tsetIntent(intent);\n\t\tif (binding != null && intent.hasExtra(\"com.trg.j2mehub.surface.DATA\")) {\n\t\t\tHubSurfaceHost.attach(this, binding.getRoot());\n\t\t}\n\t}\n\n\t@Override\n\tpublic void onPause() {",
         "reattach worker surface on Hub recreation",
@@ -301,28 +311,32 @@ def patch_runtime() -> None:
     activity = replace_once(
         activity,
         "\tpublic void setCurrent(Displayable displayable) {",
-        """\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
-\t\t\tint opacity, String orientation) {
+        f"""\tpublic void applyHubProfileSettings(int fps, float scale, boolean keepScreenOn,
+\t\t\tint opacity, String orientation) {{
 \t\tif (microLoader != null) microLoader.setLimitFps(fps <= 0 ? -1 : fps);
-\t\tif (binding != null) {
+\t\tif (binding != null) {{
 \t\t\tfloat safeScale = Math.max(0.5f, Math.min(1.0f, scale));
 \t\t\tbinding.displayableContainer.setScaleX(safeScale);
 \t\t\tbinding.displayableContainer.setScaleY(safeScale);
 \t\t\tbinding.overlayView.setAlpha(Math.max(0.1f, Math.min(1.0f, opacity / 100.0f)));
-\t\t}
+\t\t}}
 \t\tif (keepScreenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 \t\telse getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
-\t\t} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-\t\t} else {
-\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
-\t\t}
-\t}
+\t\t// Profile orientation is retained, but an embedded worker cannot rotate
+\t\t// the shared Hub task or force other sessions to relayout/recreate surfaces.
+\t\tif (!getIntent().getBooleanExtra("{KEEP_ALIVE_EXTRA}", false)) {{
+\t\t\tif ("PORTRAIT".equalsIgnoreCase(orientation)) {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+\t\t\t}} else if ("LANDSCAPE".equalsIgnoreCase(orientation)) {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+\t\t\t}} else {{
+\t\t\t\tsetRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+\t\t\t}}
+\t\t}}
+\t}}
 
-\tpublic void setCurrent(Displayable displayable) {""",
-        "per-profile runtime FPS, scaling, keypad opacity, and orientation settings",
+\tpublic void setCurrent(Displayable displayable) {{""",
+        "per-profile runtime FPS, scaling, opacity, and Hub-safe orientation handling",
     )
     activity = replace_once(
         activity,
@@ -331,6 +345,49 @@ def patch_runtime() -> None:
         "pass Game Vault identity into the per-profile loader",
     )
     activity_path.write_text(activity, encoding="utf-8")
+
+    # A hidden SurfaceView can release its child SurfacePackage while the
+    # KEEP_ALIVE MIDlet process continues farming. Explicitly release the
+    # worker-side SurfaceControlViewHost after its background render settings
+    # are applied; a later onNewIntent attaches a fresh host token.
+    worker_activity_dir = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell"
+    for worker_path in sorted(worker_activity_dir.glob("Session*Activity.java")):
+        worker_activity = worker_path.read_text(encoding="utf-8")
+        worker_activity = replace_once(
+            worker_activity,
+            "    private long hubSessionGeneration;\n",
+            "    private long hubSessionGeneration;\n    private long hubSettingsRevision;\n",
+            f"settings revision field for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "        hubSessionGeneration = getIntent().getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\n        IntentFilter filter = new IntentFilter();",
+            "        hubSessionGeneration = getIntent().getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\n        hubSettingsRevision = getIntent().getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, 0L);\n        IntentFilter filter = new IntentFilter();",
+            f"initial settings revision for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "            } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {\n",
+            "            } else if (SessionSurfaceProtocol.ACTION_APPLY_SETTINGS.equals(intent.getAction())) {\n                long requestedRevision = intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision);\n                if (requestedRevision < hubSettingsRevision) return;\n                hubSettingsRevision = requestedRevision;\n",
+            f"ignore stale settings broadcasts for {worker_path.stem}",
+        )
+        receiver_settings_end = "                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));"
+        worker_activity = replace_once(
+            worker_activity,
+            receiver_settings_end,
+            receiver_settings_end + f'''
+                if (intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, false)) {{
+                    HubSurfaceHost.release({worker_path.stem}.this);
+                }}''',
+            f"release background display host for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "    protected void onNewIntent(Intent intent) {{\n        super.onNewIntent(intent);",
+            "    protected void onNewIntent(Intent intent) {{\n        hubSettingsRevision = Math.max(hubSettingsRevision, intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision));\n        super.onNewIntent(intent);",
+            f"advance settings revision before surface reattach for {worker_path.stem}",
+        )
+        worker_path.write_text(worker_activity, encoding="utf-8")
 
     loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
     loader = loader_path.read_text(encoding="utf-8")

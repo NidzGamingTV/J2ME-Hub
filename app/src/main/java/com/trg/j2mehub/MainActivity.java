@@ -125,6 +125,11 @@ public final class MainActivity extends Activity {
     private final Map<Long, SurfaceView> sessionSurfaces = new HashMap<>();
     private final Set<Long> readySessionSurfaces = new HashSet<>();
     private final Set<Long> attachedSessionSurfaces = new HashSet<>();
+    private final Map<Long, String> appliedSessionSettings = new HashMap<>();
+    private final Map<Long, AccountProfile> profileCache = new HashMap<>();
+    private boolean profileCacheInitialized;
+    private long effectiveForegroundProfileId;
+    private long visibleSurfaceProfileId;
     private AccountTabStrip tabStrip;
     private SurfaceView sessionSurface;
     private FrameLayout sessionSurfaceFrame;
@@ -157,6 +162,10 @@ public final class MainActivity extends Activity {
         sessionHealthStore = new com.trg.j2mehub.runtime.SessionHealthStore(this);
         sessionControlStore = new com.trg.j2mehub.runtime.SessionControlStore(this);
         restoreTabState();
+        // Always cold-start into the account manager. Saved tabs remain in the
+        // strip model and their workers are resumed only when the user opens one.
+        tabController.minimize();
+        persistTabState();
         renderScreen();
         handleScheduledLaunch(getIntent());
     }
@@ -191,13 +200,10 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         headerBar = header;
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(4), dp(4), dp(4), dp(8));
+        header.setPadding(dp(4), dp(2), dp(4), dp(4));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.addView(text("J2ME HUB", 20, FG, true));
-        TextView subtitle = text("MULTI-ACCOUNT GAME CENTER", 9, MUTED, true);
-        subtitle.setLetterSpacing(0.08f);
-        addTop(brand, subtitle, 1);
+        brand.addView(text("J2ME HUB", 16, FG, true));
         header.addView(brand, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView slots = text("32 WORKERS", 10, GOLD, true);
@@ -216,11 +222,12 @@ public final class MainActivity extends Activity {
         accountActionBar = buildAccountActionBar();
         shell.addView(accountActionBar);
 
-        // The tab strip stays in the Hub; the selected game surface expands only on request.
+        // The tab strip and one visible game surface live together in game mode.
+        // The account manager hides the whole dock while background workers keep running.
         sessionDock = buildPersistentSessionDock();
         LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dockParams.bottomMargin = dp(6);
+        dockParams.bottomMargin = dp(4);
         shell.addView(sessionDock, dockParams);
 
         pageContainer = new FrameLayout(this);
@@ -229,14 +236,11 @@ public final class MainActivity extends Activity {
         pageParams.topMargin = dp(4);
         shell.addView(pageContainer, pageParams);
 
-        // Inflate only lightweight placeholders here. Build the account manager
-        // at first display and defer Game Vault / Memory pages until they are opened.
         for (int page = 0; page < 4; page++) {
             pageContainer.addView(new View(this), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         pageBuilt[PAGE_HOME] = true;
-
         bottomNavigation = null;
         setContentView(shell);
         showPage(PAGE_PROFILES);
@@ -284,24 +288,22 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout buildPersistentSessionDock() {
-        LinearLayout dock = panel();
+        LinearLayout dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.VERTICAL);
+        dock.setPadding(dp(4), dp(3), dp(4), dp(3));
+        dock.setBackground(roundRect(PANEL, dp(10)));
 
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = text("OPEN GAME TABS", 10, GOLD, true);
-        toolbar.addView(label, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sessionModeButton = button("MAXIMIZE", PANEL_ALT, FG);
-        sessionModeButton.setOnClickListener(v -> {
-            if (tabController.isMaximized()) {
-                minimizeActiveTab();
-            } else {
-                resumeSelectedSession();
-            }
-        });
-        toolbar.addView(sessionModeButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
-        dock.addView(toolbar);
+        LinearLayout tabToolbar = new LinearLayout(this);
+        tabToolbar.setGravity(Gravity.CENTER_VERTICAL);
+        sessionModeButton = button("ACCTS", PANEL_ALT, FG);
+        sessionModeButton.setTextSize(9);
+        sessionModeButton.setMinWidth(0);
+        sessionModeButton.setMinimumWidth(0);
+        sessionModeButton.setPadding(dp(4), 0, dp(4), 0);
+        sessionModeButton.setOnClickListener(v -> minimizeActiveTab());
+        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(dp(70), dp(34));
+        managerParams.setMargins(dp(2), 0, dp(4), 0);
+        tabToolbar.addView(sessionModeButton, managerParams);
 
         tabStrip = new AccountTabStrip(this);
         tabStrip.setListener(new AccountTabStrip.Listener() {
@@ -315,20 +317,21 @@ public final class MainActivity extends Activity {
                 closeProfileTab(profileId);
             }
         });
-        addTop(dock, tabStrip, 5);
+        tabToolbar.addView(tabStrip, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        dock.addView(tabToolbar);
 
         sessionSurfaceFrame = new FrameLayout(this);
-        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(12)));
+        sessionSurfaceFrame.setBackground(roundRect(Color.BLACK, dp(10)));
         LinearLayout.LayoutParams surfaceParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        surfaceParams.topMargin = dp(5);
+        surfaceParams.topMargin = dp(3);
         dock.addView(sessionSurfaceFrame, surfaceParams);
-        sessionSurfaceFrame.setVisibility(View.GONE);
+        sessionDock = dock;
         dock.setVisibility(View.GONE);
         return dock;
     }
 
-    private ScrollView createPageScroll() {
+        private ScrollView createPageScroll() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
@@ -582,7 +585,7 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             if (vaultSummary != null) vaultSummary.setText(getString(R.string.vault_summary_error));
-            if (homeVaultValue != null) homeVaultValue.setText("—");
+            if (homeVaultValue != null) homeVaultValue.setText(R.string.value_unavailable);
             if (vaultGamesContainer != null) {
                 vaultGamesContainer.removeAllViews();
                 addTop(vaultGamesContainer,
@@ -982,7 +985,7 @@ public final class MainActivity extends Activity {
         section.setOrientation(LinearLayout.VERTICAL);
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = text("ACCOUNT LIST", 14, FG, true);
+        TextView heading = text("ACCOUNTS", 13, FG, true);
         titleRow.addView(heading, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button backup = compactAction("Import backup", PANEL_ALT, FG);
@@ -1015,7 +1018,7 @@ public final class MainActivity extends Activity {
         addTop(section, searchRow, 7);
 
         groupFilterButton = compactAction(activeGroupFilter.isEmpty()
-                ? "All groups" : activeGroupFilter, PANEL_ALT, FG);
+                ? getString(R.string.group_filter_all) : activeGroupFilter, PANEL_ALT, FG);
         groupFilterButton.setOnClickListener(v -> showGroupFilterDialog());
         addTop(section, groupFilterButton, 6);
         return section;
@@ -1073,15 +1076,17 @@ public final class MainActivity extends Activity {
     private void refreshCompactSummary(int accountCount) {
         if (profileCountView != null) profileCountView.setText(String.valueOf(accountCount));
         if (openTabsCountView != null) openTabsCountView.setText(String.valueOf(tabController.size()));
-        if (allocatedWorkersCountView != null && sessionProcessManager != null) {
-            allocatedWorkersCountView.setText(String.valueOf(sessionProcessManager.getReservedSessionCount()));
+        if (allocatedWorkersCountView != null) {
+            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
         }
     }
 
     private void updateDeleteSelectedButton() {
         if (deleteSelectedButton == null) return;
         int selected = selectedProfileIds.size();
-        deleteSelectedButton.setText(selected == 0 ? "Delete" : "Delete (" + selected + ")");
+        deleteSelectedButton.setText(selected == 0
+                ? getString(R.string.delete_profiles)
+                : getString(R.string.delete_profiles_count, selected));
         deleteSelectedButton.setEnabled(selected > 0);
         deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
     }
@@ -1103,7 +1108,7 @@ public final class MainActivity extends Activity {
     private View buildProfileCard(AccountProfile profile) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9), dp(8), dp(9), dp(8));
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
         card.setBackground(roundRect(PANEL_ALT, dp(12)));
 
         SessionLanePool.Lane currentLane = sessionProcessManager.findLane(profile.id);
@@ -1187,7 +1192,7 @@ public final class MainActivity extends Activity {
         close.setOnClickListener(v -> closeProfileSession(profile.id));
         addProfileAction(actions, close, 0.95f);
 
-        addTop(card, actions, 5);
+        addTop(card, actions, 3);
 
         card.setOnLongClickListener(v -> {
             showProfileActionsDialog(profile);
@@ -1198,18 +1203,18 @@ public final class MainActivity extends Activity {
 
     private Button compactAction(String label, int background, int foreground) {
         Button item = button(label, background, foreground);
-        item.setTextSize(10);
+        item.setTextSize(9);
         item.setMinWidth(0);
         item.setMinimumWidth(0);
         item.setPadding(dp(1), 0, dp(1), 0);
         item.setSingleLine(true);
-        item.setMinHeight(dp(34));
-        item.setMinimumHeight(dp(34));
+        item.setMinHeight(dp(30));
+        item.setMinimumHeight(dp(30));
         return item;
     }
 
     private void addProfileAction(LinearLayout parent, Button item, float weight) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), weight);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(32), weight);
         params.setMargins(dp(2), 0, dp(2), 0);
         parent.addView(item, params);
     }
@@ -1315,12 +1320,16 @@ public final class MainActivity extends Activity {
                 tabController.select(previousActiveId);
             }
         }
+        boolean pageAlreadyRefreshed = false;
         if (activateTab) {
             tabController.maximize(profile.id);
-            showPage(PAGE_PROFILES);
+            if (selectedPage != PAGE_PROFILES) {
+                showPage(PAGE_PROFILES);
+                pageAlreadyRefreshed = true;
+            }
         }
         persistTabState();
-        refreshTabs();
+        if (!pageAlreadyRefreshed) refreshTabs();
 
         if (!profile.hasPrivateJarCopy()) {
             sessionRecoveryStore.markStopped(profile.id);
@@ -1329,21 +1338,31 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        SessionLanePool.Lane existingLane = sessionProcessManager.findLane(profile.id);
-        boolean existingProcessAlive = existingLane != null
-                && sessionProcessManager.isProcessAlive(existingLane);
+        // The normal tab-switch path already has a live, attached worker.
+        // Return before querying ActivityManager or reconciling all 32 process
+        // slots; Android process checks are reserved for missing/unready surfaces.
+        if (tabController.isOpen(profile.id)
+                && attachedSessionSurfaces.contains(profile.id)
+                && readySessionSurfaces.contains(profile.id)) {
+            return;
+        }
+
+        boolean recoveryRequested = sessionRecoveryStore.shouldRecover(profile.id);
+        SessionLanePool.Lane existingLane = sessionProcessManager.findAssignedLane(profile.id);
+        // A running/recoverable profile already owns this worker lane. Reuse the
+        // persisted lane without scanning ActivityManager's full process list.
+        // Only check liveness for a lane whose recovery/keep-alive flag was cleared.
+        boolean existingProcessAlive = existingLane != null && recoveryRequested;
+        if (existingLane != null && !recoveryRequested) {
+            existingProcessAlive = sessionProcessManager.isProcessAlive(existingLane);
+        }
         if (SessionLeaseToken.shouldWaitForClosingWorker(
                 existingLane == null ? 0L : profile.id,
                 profile.id,
                 existingProcessAlive,
-                sessionRecoveryStore.shouldRecover(profile.id))) {
+                recoveryRequested)) {
             Toast.makeText(this, "This account is still closing its previous session. Try again shortly.",
                     Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (existingProcessAlive && attachedSessionSurfaces.contains(profile.id)
-                && readySessionSurfaces.contains(profile.id)) {
-            applyActiveSurface();
             return;
         }
         if (existingLane != null && !existingProcessAlive) {
@@ -1375,12 +1394,11 @@ public final class MainActivity extends Activity {
             if (!launchesInProgress.add(profile.id)) return;
         }
 
-        final SessionLanePool.Lane previousLane = existingLane;
-        final boolean alreadyRunning = previousLane != null
-                && sessionProcessManager.isProcessAlive(previousLane);
+        final boolean alreadyRunning = existingLane != null && recoveryRequested;
         final SessionLanePool.Lane lane;
         try {
-            lane = sessionProcessManager.acquire(profile.id);
+            lane = existingLane != null && recoveryRequested
+                    ? existingLane : sessionProcessManager.acquire(profile.id);
         } catch (Exception error) {
             synchronized (launchesInProgress) { launchesInProgress.remove(profile.id); }
             sessionRecoveryStore.markStopped(profile.id);
@@ -1435,9 +1453,17 @@ public final class MainActivity extends Activity {
                         intent.putExtra(SessionProcessManager.EXTRA_SESSION_ROOT, game.sessionRoot);
                         intent.putExtra("com.trg.j2mehub.GAME_SHA256", profile.jarAssetSha256);
                         ProfileSettings profileSettings = ProfileSettings.decode(profile.settingsJson);
-                        intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, profileSettings.targetFps);
+                        boolean foreground = tabController.isMaximized(profile.id)
+                                && tabController.getActiveProfileId() == profile.id;
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS,
+                                com.trg.j2mehub.runtime.SessionRenderPolicy.effectiveTargetFps(
+                                        profileSettings.targetFps, foreground));
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION,
+                                android.os.SystemClock.elapsedRealtimeNanos());
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, profileSettings.renderScale);
-                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, profileSettings.keepScreenOn);
+                        intent.putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
+                                foreground && profileSettings.keepScreenOn);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, profileSettings.buttonOpacity);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, profileSettings.orientation);
                         intent.putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, profileSettings.keymap);
@@ -1502,8 +1528,8 @@ public final class MainActivity extends Activity {
         if (!tabController.isMaximized()) return;
         tabController.minimize();
         persistTabState();
-        applyGamePresentation();
         applyActiveSurface();
+        applyGamePresentation();
     }
 
     private void restoreTabState() {
@@ -1548,16 +1574,30 @@ public final class MainActivity extends Activity {
         if (tabStrip == null) return;
         List<GameTab> tabs = tabController.getTabs();
         tabStrip.setTabs(tabs, tabController.getActiveProfileId());
-        applyGamePresentation();
+        // Apply worker render transitions before changing dock visibility, because
+        // hiding the active SurfaceView can synchronously destroy its display surface.
         applyActiveSurface();
-        refreshSessionCapacityCard();
-        refreshHomeOverview();
-        refreshCompactSummary(accountStore == null ? 0 : accountStore.getAll().size());
+        applyGamePresentation();
+        refreshTabCounters();
+    }
+
+    private void refreshTabCounters() {
+        if (openTabsCountView != null) {
+            openTabsCountView.setText(String.valueOf(tabController.size()));
+        }
+        // This is a local count of tabs that have had a surface allocated.
+        // Avoid walking Android's full process list on every tab switch.
+        if (allocatedWorkersCountView != null) {
+            allocatedWorkersCountView.setText(String.valueOf(attachedSessionSurfaces.size()));
+        }
     }
 
     private void refreshProfileCards() {
         if (profileCardsContainer == null || accountStore == null) return;
         List<AccountProfile> allProfiles = accountStore.getAll();
+        profileCache.clear();
+        for (AccountProfile profile : allProfiles) profileCache.put(profile.id, profile);
+        profileCacheInitialized = true;
         java.util.HashSet<Long> existingIds = new java.util.HashSet<>();
         for (AccountProfile profile : allProfiles) existingIds.add(profile.id);
         selectedProfileIds.retainAll(existingIds);
@@ -1606,10 +1646,19 @@ public final class MainActivity extends Activity {
 
     private AccountProfile findProfile(long profileId) {
         if (accountStore == null || profileId <= 0L) return null;
-        for (AccountProfile profile : accountStore.getAll()) {
-            if (profile.id == profileId) return profile;
+        if (!profileCacheInitialized) {
+            profileCache.clear();
+            for (AccountProfile profile : accountStore.getAll()) {
+                profileCache.put(profile.id, profile);
+            }
+            profileCacheInitialized = true;
         }
-        return null;
+        return profileCache.get(profileId);
+    }
+
+    private void invalidateProfileCache() {
+        profileCache.clear();
+        profileCacheInitialized = false;
     }
 
     private void openProfileTab(AccountProfile profile) {
@@ -1619,16 +1668,14 @@ public final class MainActivity extends Activity {
     }
 
     private void selectProfileTab(long profileId) {
-        if (!tabController.maximize(profileId)) return;
-        persistTabState();
-        showPage(PAGE_PROFILES);
-        refreshTabs();
         AccountProfile profile = findProfile(profileId);
         if (profile == null) {
             closeProfileTab(profileId);
-        } else {
-            launchProfile(profile, true);
+            return;
         }
+        // launchProfile() owns selection, persistence and exactly one tab refresh.
+        // Avoid the former duplicate showPage()+refreshTabs()+launchProfile refresh.
+        launchProfile(profile, true);
     }
 
     private void closeProfileTab(long profileId) {
@@ -1638,6 +1685,8 @@ public final class MainActivity extends Activity {
         attachedSessionSurfaces.remove(profileId);
         readySessionSurfaces.remove(profileId);
         pendingSurfaceProfiles.remove(profileId);
+        appliedSessionSettings.remove(profileId);
+        if (effectiveForegroundProfileId == profileId) effectiveForegroundProfileId = 0L;
         sessionRecoveryStore.markStopped(profileId);
         sessionControlStore.clear(profileId);
         com.trg.j2mehub.runtime.MacroStore.abortRecording(this, profileId);
@@ -1667,7 +1716,7 @@ public final class MainActivity extends Activity {
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
         view.setVisibility(tabController.isMaximized(profileId)
-                ? View.VISIBLE : View.INVISIBLE);
+                && tabController.getActiveProfileId() == profileId ? View.VISIBLE : View.INVISIBLE);
         sessionSurfaces.put(profileId, view);
         view.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
@@ -1706,6 +1755,8 @@ public final class MainActivity extends Activity {
     private void resetSessionSurface(long profileId) {
         SurfaceView old = sessionSurfaces.remove(profileId);
         readySessionSurfaces.remove(profileId);
+        appliedSessionSettings.remove(profileId);
+        if (visibleSurfaceProfileId == profileId) visibleSurfaceProfileId = 0L;
         if (old != null && sessionSurfaceFrame != null) {
             // Detaching this SurfaceView removes its child surface from the Hub
             // hierarchy on API 30-35, where clearChildSurfacePackage is not public.
@@ -1732,7 +1783,10 @@ public final class MainActivity extends Activity {
         if (sessionDock == null) return;
         boolean hasTabs = tabController.size() > 0;
         boolean maximized = tabController.isMaximized();
-        sessionDock.setVisibility(hasTabs ? View.VISIBLE : View.GONE);
+        // The account manager hides the complete game dock. Only one full-size
+        // game SurfaceView is visible, avoiding a full-screen graphics buffer per
+        // background tab on low-memory devices.
+        sessionDock.setVisibility(maximized && hasTabs ? View.VISIBLE : View.GONE);
         if (headerBar != null) headerBar.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (pageContainer != null) pageContainer.setVisibility(maximized ? View.GONE : View.VISIBLE);
         if (bottomNavigation != null) {
@@ -1747,9 +1801,8 @@ public final class MainActivity extends Activity {
                     ? View.VISIBLE : View.GONE);
         }
         if (sessionModeButton != null) {
-            sessionModeButton.setText(maximized ? "MINIMIZE" : "MAXIMIZE");
-            sessionModeButton.setContentDescription(
-                    maximized ? "Minimize the current game tab" : "Maximize the selected game tab");
+            sessionModeButton.setText(R.string.session_mode_accounts);
+            sessionModeButton.setContentDescription("Minimize the current game tab");
         }
 
         ViewGroup.LayoutParams dockRaw = sessionDock.getLayoutParams();
@@ -1767,7 +1820,7 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams surfaceParams = (LinearLayout.LayoutParams) surfaceRaw;
                 surfaceParams.height = 0;
                 surfaceParams.weight = maximized ? 1f : 0f;
-                surfaceParams.topMargin = maximized ? dp(5) : 0;
+                surfaceParams.topMargin = maximized ? dp(3) : 0;
                 sessionSurfaceFrame.setLayoutParams(surfaceParams);
             }
         }
@@ -1777,44 +1830,93 @@ public final class MainActivity extends Activity {
         if (sessionSurfaceFrame == null) return;
         long activeId = tabController.getActiveProfileId();
         boolean maximized = tabController.isMaximized();
-        for (Map.Entry<Long, SurfaceView> entry : sessionSurfaces.entrySet()) {
-            long profileId = entry.getKey();
-            boolean active = maximized && profileId == activeId;
-            SurfaceView surface = entry.getValue();
-            surface.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
-            if (active) surface.requestFocus();
-            dispatchEffectiveProfileSettings(profileId, active);
-            if (attachedSessionSurfaces.contains(profileId)
-                    && sessionControlStore.isPaused(profileId)) {
-                SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-                long generation = lane == null ? 0L
-                        : sessionProcessManager.getGeneration(lane, profileId);
-                Intent pause = new Intent(SessionSurfaceProtocol.ACTION_PAUSE_SESSION)
-                        .setPackage(getPackageName())
-                        .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
-                        .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation);
-                sendBroadcast(pause);
+        long nextForegroundProfileId = maximized ? activeId : 0L;
+
+        // Apply render budgets before hiding/detaching the previous SurfaceView.
+        // SurfaceHolder.surfaceDestroyed() may fire synchronously from visibility
+        // changes, so the previous worker must receive its 15 FPS cap first.
+        long previousForegroundProfileId = effectiveForegroundProfileId;
+        if (nextForegroundProfileId != previousForegroundProfileId) {
+            effectiveForegroundProfileId = nextForegroundProfileId;
+            if (previousForegroundProfileId > 0L
+                    && previousForegroundProfileId != nextForegroundProfileId) {
+                dispatchEffectiveProfileSettings(previousForegroundProfileId, false);
+            }
+            if (nextForegroundProfileId > 0L) {
+                dispatchEffectiveProfileSettings(nextForegroundProfileId, true);
+            }
+        }
+
+        // Only the old and new selected surfaces need a visibility update.
+        // Avoid walking every previously opened tab on the UI thread.
+        if (visibleSurfaceProfileId != nextForegroundProfileId) {
+            long previousSurfaceId = visibleSurfaceProfileId;
+            SurfaceView previousSurface = sessionSurfaces.get(previousSurfaceId);
+            if (previousSurface != null
+                    && previousSurface.getVisibility() != View.INVISIBLE) {
+                attachedSessionSurfaces.remove(previousSurfaceId);
+                readySessionSurfaces.remove(previousSurfaceId);
+                appliedSessionSettings.remove(previousSurfaceId);
+                previousSurface.setVisibility(View.INVISIBLE);
+            }
+            visibleSurfaceProfileId = nextForegroundProfileId;
+        }
+
+        if (nextForegroundProfileId > 0L) {
+            SurfaceView activeSurface = sessionSurfaces.get(nextForegroundProfileId);
+            if (activeSurface != null) {
+                if (activeSurface.getVisibility() != View.VISIBLE) {
+                    activeSurface.setVisibility(View.VISIBLE);
+                }
+                if (!activeSurface.isFocused()) activeSurface.requestFocus();
             }
         }
     }
 
-    private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
+        private void dispatchEffectiveProfileSettings(long profileId, boolean foreground) {
         AccountProfile profile = findProfile(profileId);
-        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-        if (profile == null || lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
-
-        ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
-        int fps = settings.targetFps <= 0 ? 30 : settings.targetFps;
-        if (!foreground) {
-            // A static background frame budget does not reduce the number of open tabs.
-            fps = Math.min(fps, 15);
+        if (profile == null) {
+            appliedSessionSettings.remove(profileId);
+            return;
         }
 
-        long generation = sessionProcessManager.getGeneration(lane, profileId);
+        // Compute a monotonically increasing revision even when the worker's
+        // display SurfaceView is currently detached. The next launch/reattach
+        // carries this revision so an older delayed background command cannot
+        // release the newly attached foreground host.
+        SessionLanePool.Lane lane = sessionProcessManager.findAssignedLane(profileId);
+        long generation = lane == null ? 0L
+                : sessionProcessManager.getGeneration(lane, profileId);
+        String stateKey = com.trg.j2mehub.runtime.SessionRenderPolicy.stateKey(
+                generation, profile.settingsJson, foreground);
+        if (!com.trg.j2mehub.runtime.SessionRenderPolicy.shouldDispatch(
+                appliedSessionSettings.get(profileId), stateKey)) {
+            return;
+        }
+
+        // Device elapsed-realtime is monotonic across Hub process restarts,
+        // so a delayed background command from an older Hub instance can never
+        // detach a newly reattached foreground surface.
+        long revision = android.os.SystemClock.elapsedRealtimeNanos();
+        appliedSessionSettings.put(profileId, stateKey);
+
+        // The worker's SURFACE_READY callback itself proves its remote host
+        // is attached. Do not require the local SurfaceHolder ready flag here:
+        // a tab may have been hidden while that callback was in flight, and the
+        // background command must still release the late-attached remote host.
+        if (lane == null || !attachedSessionSurfaces.contains(profileId)) {
+            return;
+        }
+
+        ProfileSettings settings = ProfileSettings.decode(profile.settingsJson);
+        int fps = com.trg.j2mehub.runtime.SessionRenderPolicy.effectiveTargetFps(
+                settings.targetFps, foreground);
         Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
                 .setPackage(getPackageName())
                 .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
                 .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
+                .putExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, revision)
+                .putExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, !foreground)
                 .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, fps)
                 .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
                 .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON,
@@ -1825,7 +1927,7 @@ public final class MainActivity extends Activity {
         sendBroadcast(update);
     }
 
-    private boolean handleSurfaceMessage(Message message) {
+        private boolean handleSurfaceMessage(Message message) {
         if (message == null) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
         Bundle data = message.getData();
@@ -1860,7 +1962,15 @@ public final class MainActivity extends Activity {
         if (sessionControlStore.isPaused(profileId)) {
             setSessionPaused(profileId, true);
         }
-        if (profileId == tabController.getActiveProfileId()) applyActiveSurface();
+        boolean foreground = tabController.isMaximized(profileId)
+                && profileId == tabController.getActiveProfileId();
+        // A worker can finish attaching after the user has already switched tabs
+        // or minimized. Apply its current mode either way: background mode lowers
+        // Canvas FPS and releases this just-created display host; foreground mode
+        // restores the selected tab's saved FPS and keeps its host mounted.
+        appliedSessionSettings.remove(profileId);
+        dispatchEffectiveProfileSettings(profileId, foreground);
+        if (foreground) applyActiveSurface();
 
         return true;
     }
@@ -2264,6 +2374,7 @@ public final class MainActivity extends Activity {
                                 orientation.getText().toString(),
                                 keymap.getText().toString());
                         accountStore.setSettingsJson(profile.id, updated.encode());
+                        invalidateProfileCache();
                         applyProfileSettings(profile.id, updated);
                         Toast.makeText(this, "Game settings saved for " + profile.displayName,
                                 Toast.LENGTH_SHORT).show();
@@ -2288,8 +2399,8 @@ public final class MainActivity extends Activity {
         if (profile == null) return;
         tabController.maximize(profile.id);
         persistTabState();
-        showPage(PAGE_PROFILES);
-        refreshTabs();
+        if (selectedPage != PAGE_PROFILES) showPage(PAGE_PROFILES);
+        else refreshTabs();
         SessionLanePool.Lane lane = sessionProcessManager.findLane(profile.id);
         if (lane == null || !sessionProcessManager.isProcessAlive(lane)) {
             launchProfile(profile, false);
@@ -2352,23 +2463,16 @@ public final class MainActivity extends Activity {
     }
 
     private void applyProfileSettings(long profileId, ProfileSettings settings) {
-        SessionLanePool.Lane lane = sessionProcessManager.findLane(profileId);
-        if (lane == null || !sessionProcessManager.isProcessAlive(lane)) return;
-        long generation = sessionProcessManager.getGeneration(lane, profileId);
-        Intent update = new Intent(SessionSurfaceProtocol.ACTION_APPLY_SETTINGS)
-                .setPackage(getPackageName())
-                .putExtra(SessionSurfaceProtocol.EXTRA_PROFILE_ID, profileId)
-                .putExtra(SessionProcessManager.EXTRA_SESSION_GENERATION, generation)
-                .putExtra(SessionSurfaceProtocol.EXTRA_TARGET_FPS, settings.targetFps)
-                .putExtra(SessionSurfaceProtocol.EXTRA_RENDER_SCALE, settings.renderScale)
-                .putExtra(SessionSurfaceProtocol.EXTRA_KEEP_SCREEN_ON, settings.keepScreenOn)
-                .putExtra(SessionSurfaceProtocol.EXTRA_BUTTON_OPACITY, settings.buttonOpacity)
-                .putExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION, settings.orientation)
-                .putExtra(SessionSurfaceProtocol.EXTRA_KEYMAP, settings.keymap);
-        sendBroadcast(update);
+        if (settings == null) return;
+        boolean foreground = tabController.isMaximized(profileId)
+                && tabController.getActiveProfileId() == profileId;
+        // Profile settings are persisted before this method is called. The
+        // state-key cache makes this a no-op when values have not changed.
+        appliedSessionSettings.remove(profileId);
+        dispatchEffectiveProfileSettings(profileId, foreground);
     }
 
-    @Override
+        @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
@@ -2511,6 +2615,7 @@ public final class MainActivity extends Activity {
         sessionControlStore.clear(profile.id);
         sessionRecoveryStore.markStopped(profile.id);
         accountStore.delete(profile.id);
+        profileCache.remove(profile.id);
         selectedProfileIds.remove(profile.id);
     }
 

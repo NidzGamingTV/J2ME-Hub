@@ -63,6 +63,20 @@ public final class SessionProcessManager {
         throw new IllegalStateException("No unassigned isolated J2ME worker process is available.");
     }
 
+    /**
+     * Looks up the persisted worker-lane reservation without scanning
+     * Android's process list. Callers must use their own recovery/attachment
+     * state to decide whether to reuse or reconcile this lane. Call findLane()
+     * when immediate process-death reconciliation is required.
+     */
+    public synchronized SessionLanePool.Lane findAssignedLane(long profileId) {
+        if (profileId <= 0L) return null;
+        for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
+            if (getProfile(lane) == profileId) return lane;
+        }
+        return null;
+    }
+
     public synchronized SessionLanePool.Lane findLane(long profileId) {
         reconcile();
         for (SessionLanePool.Lane lane : SessionLanePool.Lane.values()) {
