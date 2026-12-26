@@ -1900,8 +1900,11 @@ public final class MainActivity extends Activity {
         long revision = android.os.SystemClock.elapsedRealtimeNanos();
         appliedSessionSettings.put(profileId, stateKey);
 
-        if (lane == null || !attachedSessionSurfaces.contains(profileId)
-                || !readySessionSurfaces.contains(profileId)) {
+        // The worker's SURFACE_READY callback itself proves its remote host
+        // is attached. Do not require the local SurfaceHolder ready flag here:
+        // a tab may have been hidden while that callback was in flight, and the
+        // background command must still release the late-attached remote host.
+        if (lane == null || !attachedSessionSurfaces.contains(profileId)) {
             return;
         }
 
