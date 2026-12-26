@@ -59,11 +59,11 @@ def patch_gradle() -> None:
         '        applicationId = "com.trg.j2mehub"',
         "Hub application ID",
     )
-    text = replace_once(text, "        versionCode = 103", "        versionCode = 20", "Hub version code")
+    text = replace_once(text, "        versionCode = 103", "        versionCode = 21", "Hub version code")
     text = replace_once(
         text,
         '        versionName = "1.9.1"',
-        '        versionName = "0.8.0-trial1.8.9"',
+        '        versionName = "0.8.0-trial1.8.10"',
         "Hub version name",
     )
     text = replace_once(
@@ -79,10 +79,10 @@ def patch_gradle() -> None:
     text = replace_once(
         text,
         '            applicationIdSuffix = ".debug"',
-        '            applicationIdSuffix = ".trial189"',
+        '            applicationIdSuffix = ".trial1810"',
         "side-by-side debug application ID",
     )
-    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.9", null)')
+    text = text.replace('ResValue("JL-Debug", null)', 'ResValue("J2ME Hub Trial 1.8.10", null)')
     path.write_text(text, encoding="utf-8")
 
 
@@ -115,6 +115,14 @@ def patch_manifest() -> None:
             if existing.attrib.get(ANDROID + "name") == name:
                 return existing
         node = ET.Element("activity", {ANDROID + "name": name, **{ANDROID + k: v for k, v in attrs.items()}})
+        app.append(node)
+        return node
+
+    def add_service(name: str, **attrs: str) -> ET.Element:
+        for existing in app.findall("service"):
+            if existing.attrib.get(ANDROID + "name") == name:
+                return existing
+        node = ET.Element("service", {ANDROID + "name": name, **{ANDROID + k: v for k, v in attrs.items()}})
         app.append(node)
         return node
 
@@ -158,6 +166,21 @@ def patch_manifest() -> None:
             process=process,
         )
 
+    for lane, process in worker_lanes:
+        service_name = f"javax.microedition.shell.Session{lane}Activity$KeepAliveService"
+        service = add_service(
+            service_name,
+            exported="false",
+            process=process,
+            foregroundServiceType="specialUse",
+        )
+        if not any(node.attrib.get(ANDROID + "name") == "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                   for node in service.findall("property")):
+            ET.SubElement(service, "property", {
+                ANDROID + "name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+                ANDROID + "value": "Maintain a user-started J2ME game session while the user switches between account tabs.",
+            })
+
     receiver_name = "com.trg.j2mehub.runtime.SessionExitedReceiver"
     receiver = None
     for existing in app.findall("receiver"):
@@ -195,12 +218,15 @@ def patch_manifest() -> None:
             ANDROID + "exported": "false",
         })
 
-    notification_permission = "android.permission.POST_NOTIFICATIONS"
-    if not any(node.attrib.get(ANDROID + "name") == notification_permission
-               for node in root.findall("uses-permission")):
-        ET.SubElement(root, "uses-permission", {
-            ANDROID + "name": notification_permission,
-        })
+    for permission in (
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"):
+        if not any(node.attrib.get(ANDROID + "name") == permission
+                   for node in root.findall("uses-permission")):
+            ET.SubElement(root, "uses-permission", {
+                ANDROID + "name": permission,
+            })
 
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
@@ -217,7 +243,7 @@ def patch_manifest() -> None:
     if hub is None or hub.attrib.get(ANDROID + "launchMode") != "singleTask":
         raise RuntimeError("Hub must remain the singleTask root Activity.")
     if hub.attrib.get(ANDROID + "screenOrientation") != "portrait":
-        raise RuntimeError("Trial 1.8.9 Hub launcher must stay portrait.")
+        raise RuntimeError("Trial 1.8.10 Hub launcher must stay portrait.")
 
     launcher_count = 0
     for activity in checked_app.findall("activity"):
@@ -239,6 +265,18 @@ def patch_manifest() -> None:
             raise RuntimeError(f"Session{lane}Activity must not create a separate task.")
         if worker.attrib.get(ANDROID + "process") != process:
             raise RuntimeError(f"Session{lane}Activity lost its isolated worker process.")
+
+    services = {
+        node.attrib.get(ANDROID + "name"): node
+        for node in checked_app.findall("service")
+    }
+    for lane, process in worker_lanes:
+        service_name = f"javax.microedition.shell.Session{lane}Activity$KeepAliveService"
+        service = services.get(service_name)
+        if service is None or service.attrib.get(ANDROID + "process") != process:
+            raise RuntimeError(f"Session{lane}KeepAliveService must run in its matching isolated worker process.")
+        if service.attrib.get(ANDROID + "foregroundServiceType") != "specialUse":
+            raise RuntimeError(f"Session{lane}KeepAliveService is missing specialUse foreground type.")
 
 
 def patch_runtime() -> None:
@@ -350,7 +388,7 @@ def patch_runtime() -> None:
     # KEEP_ALIVE MIDlet process continues farming. Explicitly release the
     # worker-side SurfaceControlViewHost after its background render settings
     # are applied; a later onNewIntent attaches a fresh host token.
-    worker_activity_dir = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell"
+    worker_activity_dir = ROOT / "engine-overlay" / "java" / "javax" / "microedition" / "shell"
     for worker_path in sorted(worker_activity_dir.glob("Session*Activity.java")):
         worker_activity = worker_path.read_text(encoding="utf-8")
         worker_activity = replace_once(
@@ -362,8 +400,8 @@ def patch_runtime() -> None:
         worker_activity = replace_once(
             worker_activity,
             "        hubSessionGeneration = getIntent().getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\n        IntentFilter filter = new IntentFilter();",
-            "        hubSessionGeneration = getIntent().getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\n        hubSettingsRevision = getIntent().getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, 0L);\n        IntentFilter filter = new IntentFilter();",
-            f"initial settings revision for {worker_path.stem}",
+            "        hubSessionGeneration = getIntent().getLongExtra(\n                SessionProcessManager.EXTRA_SESSION_GENERATION, 0L);\n        hubSettingsRevision = getIntent().getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, 0L);\n        HubSessionKeepAliveService.start(this, KeepAliveService.class, hubProfileId, getIntent().getStringExtra(SessionProcessManager.EXTRA_PROFILE_NAME));\n        IntentFilter filter = new IntentFilter();",
+            f"initial settings revision and keep-alive service for {worker_path.stem}",
         )
         worker_activity = replace_once(
             worker_activity,
@@ -374,19 +412,39 @@ def patch_runtime() -> None:
         receiver_settings_end = "                        intent.getStringExtra(SessionSurfaceProtocol.EXTRA_ORIENTATION));"
         worker_activity = replace_once(
             worker_activity,
-            receiver_settings_end,
+            receiver_settings_end + "\\n            }\\n        }\\n    };",
             receiver_settings_end + f'''
                 if (intent.getBooleanExtra(SessionSurfaceProtocol.EXTRA_BACKGROUND, false)) {{
                     HubSurfaceHost.release({worker_path.stem}.this);
-                }}''',
+                }}
+            }}
+        }}
+    }};''',
             f"release background display host for {worker_path.stem}",
         )
         worker_activity = replace_once(
             worker_activity,
-            "    protected void onNewIntent(Intent intent) {{\n        super.onNewIntent(intent);",
-            "    protected void onNewIntent(Intent intent) {{\n        hubSettingsRevision = Math.max(hubSettingsRevision, intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision));\n        super.onNewIntent(intent);",
+            "    protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);",
+            "    protected void onNewIntent(Intent intent) {\n        hubSettingsRevision = Math.max(hubSettingsRevision, intent.getLongExtra(SessionSurfaceProtocol.EXTRA_SETTINGS_REVISION, hubSettingsRevision));\n        super.onNewIntent(intent);",
             f"advance settings revision before surface reattach for {worker_path.stem}",
         )
+        worker_activity = replace_once(
+            worker_activity,
+            "        hubSessionGeneration = intent.getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);",
+            "        hubSessionGeneration = intent.getLongExtra(\\n                SessionProcessManager.EXTRA_SESSION_GENERATION, hubSessionGeneration);\\n        HubSessionKeepAliveService.start(this, KeepAliveService.class, hubProfileId, intent.getStringExtra(SessionProcessManager.EXTRA_PROFILE_NAME));",
+            f"refresh keep-alive service identity for {worker_path.stem}",
+        )
+        worker_activity = replace_once(
+            worker_activity,
+            "        notifyHubSessionExited();\\n        super.onDestroy();",
+            "        notifyHubSessionExited();\\n        HubSessionKeepAliveService.stop(this, KeepAliveService.class);\\n        super.onDestroy();",
+            f"stop keep-alive service on {worker_path.stem} shutdown",
+        )
+        if "public static final class KeepAliveService extends HubSessionKeepAliveService" not in worker_activity:
+            insert_at = worker_activity.rfind("\\n}")
+            if insert_at < 0:
+                raise RuntimeError(f"Could not add keep-alive component to {worker_path.stem}.")
+            worker_activity = worker_activity[:insert_at] + "\\n    public static final class KeepAliveService extends HubSessionKeepAliveService {}\\n" + worker_activity[insert_at:]
         worker_path.write_text(worker_activity, encoding="utf-8")
 
     loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
