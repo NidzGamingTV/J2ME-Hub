@@ -451,6 +451,20 @@ def patch_runtime() -> None:
                 raise RuntimeError(f"Could not add keep-alive component to {worker_path.stem}.")
             worker_activity = worker_activity[:insert_at] + "\n    " + service_class + "\n" + worker_activity[insert_at:]
         worker_path.write_text(worker_activity, encoding="utf-8")
+        verified_worker = worker_path.read_text(encoding="utf-8")
+        required_hooks = (
+            "hubSettingsRevision",
+            "HubSessionKeepAliveService.start(this, KeepAliveService.class",
+            "HubSessionKeepAliveService.stop(this, KeepAliveService.class)",
+            "HubSurfaceHost.release(",
+            "requestedRevision < hubSettingsRevision",
+        )
+        missing_hooks = [hook for hook in required_hooks if hook not in verified_worker]
+        if missing_hooks:
+            raise RuntimeError(
+                f"{worker_path.stem} is missing required Hub lifecycle hooks: "
+                + ", ".join(missing_hooks)
+            )
 
     loader_path = ENGINE / "app" / "src" / "main" / "java" / "javax" / "microedition" / "shell" / "MicroLoader.java"
     loader = loader_path.read_text(encoding="utf-8")
