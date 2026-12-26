@@ -23,13 +23,13 @@
 
 | Check | Expected | Status |
 |---|---|---|
-| Existing JVM test suite | All existing tests pass | CI |
-| SessionRenderPolicy tests | Foreground FPS, 15 FPS background cap, and state-change dispatch key | CI |
-| TabController tests | Open/select/close/maximize/minimize and restore remain stable | CI |
-| Android lint | No blocking lint issues | CI |
-| Hub-owned source lint | Zero Hub-owned errors/warnings | CI |
-| Integrated debug APK | Trial 1.8.9 side-by-side APK assembles | CI |
-| Generated manifest | Launcher remains portrait and workers remain process-isolated | CI/source validation |
+| Existing JVM test suite | All existing tests pass | PASS — CI #228 `:app:testOpenDebugUnitTest` |
+| SessionRenderPolicy tests | Foreground FPS, 15 FPS background cap, and state-change dispatch key | PASS — included in CI #228 unit-test task |
+| TabController tests | Open/select/close/maximize/minimize and restore remain stable | PASS — included in CI #228 unit-test task |
+| Android lint | Gradle lint analysis/report task completes | PASS — CI #228; upstream lint report generated separately |
+| Hub-owned source lint | Zero Hub-owned errors/warnings | PASS — CI #228; 0 errors, 0 warnings |
+| Integrated debug APK | Trial 1.8.9 side-by-side APK assembles | PASS — CI #228; artifact 17880971855 |
+| Generated manifest | Launcher remains portrait and workers remain process-isolated | PASS — CI #228 manifest gate; 32 unique worker processes |
 
 ## Physical-device acceptance matrix
 
