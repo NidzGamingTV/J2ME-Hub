@@ -66,7 +66,7 @@ public class HubSessionKeepAliveService extends Service {
         String profileName = intent.getStringExtra(EXTRA_PROFILE_NAME);
         if (profileName == null || profileName.trim().isEmpty()) profileName = "Game account";
 
-        int notificationId = 0x4A320000 | (getClass().getName().hashCode() & 0x0000FFFF);
+        int notificationId = getClass().getName().hashCode() & 0x7FFFFFFF;
         if (notificationId == 0) notificationId = 0x4A320001;
         Intent openHub = new Intent(this, com.trg.j2mehub.MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
