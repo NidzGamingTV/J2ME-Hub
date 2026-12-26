@@ -248,8 +248,8 @@ public final class MainActivity extends Activity {
 
     private LinearLayout buildAccountActionBar() {
         LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setGravity(Gravity.CENTER_HORIZONTAL);
         bar.setPadding(0, dp(2), 0, dp(4));
 
         LinearLayout primaryActions = new LinearLayout(this);
@@ -1617,8 +1617,7 @@ public final class MainActivity extends Activity {
         if (openTabsCountView != null) {
             openTabsCountView.setText(String.valueOf(tabController.size()));
         }
-        // This is a local count of tabs that have had a surface allocated.
-        // Avoid walking Android's full process list on every tab switch.
+        // Use the most recent one-snapshot worker inventory; never scan once per card.
         if (allocatedWorkersCountView != null) {
             allocatedWorkersCountView.setText(String.valueOf(liveProfileIds.size()));
         }
