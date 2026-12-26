@@ -1374,6 +1374,7 @@ public final class MainActivity extends Activity {
             // keep its recovery lease and account/RMS data so it can relaunch.
             attachedSessionSurfaces.remove(profile.id);
             readySessionSurfaces.remove(profile.id);
+            pendingSurfaceProfiles.remove(profile.id);
             appliedSessionSettings.remove(profile.id);
             resetSessionSurface(profile.id);
         }
