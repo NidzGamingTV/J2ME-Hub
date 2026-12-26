@@ -42,6 +42,7 @@ Test on the same device and game JARs that showed the problem. Keep Trial 1.8.8 
 | Open/maximize a game | One compact top row contains Accounts/Minimize control and horizontally scrollable tabs; game uses the remaining screen area | NOT RUN |
 | Minimize back to account manager | Tab strip and active display surface are hidden/detached; the background worker remains alive and the account manager shows only account rows/actions | NOT RUN |
 | Reopen a background account row | Reattaches the existing worker without a duplicate process; foreground FPS/settings are restored after SURFACE_READY; delayed background commands with an older revision are ignored | NOT RUN |
+| Minimize/switch before SURFACE_READY | A late-arriving worker surface is immediately placed in background mode and its remote display host is released; no off-screen host remains allocated | NOT RUN |
 | Switch between 12+ already-running tabs | Existing tabs switch without starting duplicate workers or rebuilding tab views; the selected worker reattaches its display surface while inactive worker processes remain alive | NOT RUN |
 | Switch A → B → C → A repeatedly | Other game sessions continue; no unexpected pause, relaunch, reconnect or loss of game state | NOT RUN |
 | Background session behavior | Inactive Canvas rendering is capped at 15 FPS; MIDlet thread is not explicitly paused; worker host is released; selecting it restores foreground FPS after reattach | NOT RUN |
