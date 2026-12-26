@@ -23,7 +23,7 @@
 | Account list | One process snapshot is used for all profile cards | SOURCE REVIEW |
 | Account card actions | Clear Open/Pause/Stop controls; Pause disabled if not live | SOURCE REVIEW |
 | Worker process kill recovery | Selecting a dead worker creates a new surface and relaunches the same profile | NOT RUN ON DEVICE |
-| 12+ live game sessions | Background sessions continue while switching rapidly across tabs | NOT RUN ON DEVICE |
+| 12+ live game sessions | Background sessions continue at their configured game-loop speed while switching rapidly across tabs | NOT RUN ON DEVICE |
 | Cold restart and reattach | Saved accounts/data remain intact; workers restart only when selected | NOT RUN ON DEVICE |
 | 15-minute soak | No unexplained session interruption, ANR, or thermal instability | NOT RUN ON DEVICE |
 
