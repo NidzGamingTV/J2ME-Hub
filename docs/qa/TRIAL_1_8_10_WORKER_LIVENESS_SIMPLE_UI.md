@@ -17,7 +17,7 @@
 ## Validation matrix
 | Check | Expected | Status |
 |---|---|---|
-| Unit tests and source lint | Pass with no Hub-owned errors/warnings | PENDING CI |
+| Unit tests and source lint | Pass with no Hub-owned errors/warnings | PASS — CI #232; Hub-owned lint gate 0 errors/0 warnings |
 | Integrated debug APK | Trial 1.8.10 APK builds and manifest contains 32 worker services in matching processes | PENDING CI |
 | 32 worker overlay templates | Monotonic revision guard, background host release, service start/stop are injected | PENDING CI |
 | Account list | One process snapshot is used for all profile cards | SOURCE REVIEW |
@@ -31,3 +31,13 @@
 - A foreground service raises process importance but Android and device vendors can still terminate a process under severe memory, thermal or policy constraints.
 - The service uses Android's `specialUse` type for a user-started embedded J2ME game session. Distribution through Google Play may require review and approval of the declared use case.
 - This build has not been physically tested on the target handset or VMOS device. CI success must not be treated as proof of 12+ tab continuity.
+
+
+## Build artifact
+- CI run: [#232 — success](https://github.com/NidzGamingTV/J2ME-Hub/actions/runs/51895165115)
+- Artifact: `J2ME-Hub-Trial-1.8.10-worker-liveness-simple-ui-debug` (ID `17891610976`)
+- APK: `J2ME_Hub-0.8.0-trial1.8.10-open-debug.apk`
+- Package/version: `com.trg.j2mehub.trial1810`, versionCode `21`, versionName `0.8.0-trial1.8.10-open`
+- APK SHA-256: `d47bb186d950cd0692b3297a1cacfef2411bacda44a69b0eac7da8c6b70501b9`
+- ZIP integrity and compiled manifest checks: PASS. The APK is a debug test build, not a release-signed build.
+- Device acceptance remains NOT RUN.
