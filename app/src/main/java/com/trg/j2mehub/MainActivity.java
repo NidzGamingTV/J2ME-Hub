@@ -1084,7 +1084,8 @@ public final class MainActivity extends Activity {
     private void updateDeleteSelectedButton() {
         if (deleteSelectedButton == null) return;
         int selected = selectedProfileIds.size();
-        deleteSelectedButton.setText(selected == 0 ? R.string.delete_profiles
+        deleteSelectedButton.setText(selected == 0
+                ? getString(R.string.delete_profiles)
                 : getString(R.string.delete_profiles_count, selected));
         deleteSelectedButton.setEnabled(selected > 0);
         deleteSelectedButton.setAlpha(selected > 0 ? 1f : 0.62f);
